@@ -25,6 +25,8 @@ The full user guide is in [aegis/README.md](aegis/README.md).
 
 Copy the `aegis/` folder to a USB drive and open `index.html` (or use a launcher). A ready zip is at `dist/AEGIS-offline-v1.0.zip`.
 
+**Bootable live USB:** `dist/AEGIS-live-v1.0.iso` starts a PC straight into AEGIS from a USB stick (legacy BIOS and UEFI, read-only, no install, no network). See [USB.md](USB.md) for the download link, SHA256, how to write the stick, how to boot, the keys and the known limits. Build it with `bash iso/build-iso.sh`.
+
 ## Rebuild tools
 
 - `tools/fetch_wikipedia.py`: download or refresh the Wikipedia library.

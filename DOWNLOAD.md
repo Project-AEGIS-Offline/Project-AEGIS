@@ -4,6 +4,7 @@
 
 ## Download
 
+- Bootable live USB image (ISO): see [USB.md](USB.md) for the link, SHA256 and writing instructions.
 - Full offline package: [AEGIS-offline-v1.0.zip](https://anondrop.net/hfzf5a4litzdg43ucwwa)
 - Size: 1,646,963 bytes
 - Version: v1.0 (round 3 audit build)

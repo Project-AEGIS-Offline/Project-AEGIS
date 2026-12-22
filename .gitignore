@@ -10,3 +10,8 @@ tools/test/node_modules/
 
 # Screenshots and test logs made by tools/test/smoke.js
 shots/
+
+# Live ISO build work directory and outputs (built by iso/build-iso.sh)
+iso/work/
+dist/*.iso
+dist/*.iso.sha256
