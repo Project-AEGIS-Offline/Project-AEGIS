@@ -1,0 +1,12 @@
+# Downloaded raw source data and build caches (rebuild with tools/fetch_*.py)
+tools/cache/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local test dependencies (run `npm install` in tools/test)
+tools/test/node_modules/
+
+# Screenshots and test logs made by tools/test/smoke.js
+shots/
