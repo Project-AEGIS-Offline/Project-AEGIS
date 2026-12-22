@@ -115,6 +115,7 @@
         '<div class="chip-row" role="group" aria-label="Filter by category">' + chips + '</div>' +
       '</div>' +
       '<div class="result-meta" id="wiki-meta"></div>' +
+      '<h2 class="sr-only">Articles</h2>' +
       '<div class="article-grid" id="wiki-grid"></div>' +
     '</div>';
   }
