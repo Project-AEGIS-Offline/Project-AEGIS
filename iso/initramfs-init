@@ -1,0 +1,79 @@
+#!/bin/busybox sh
+# AEGIS live image initramfs init.
+# Finds the AEGIS ISO filesystem (CD-ROM or USB stick), mounts the read-only
+# SquashFS root from it, and switches to the real root.
+
+/bin/busybox --install -s 2>/dev/null
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+mkdir -p /proc /sys /dev /newroot /media /run
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+
+[ -c /dev/null ] || mknod -m 666 /dev/null c 1 3
+[ -c /dev/console ] || mknod /dev/console c 5 1
+[ -c /dev/tty ] || mknod -m 666 /dev/tty c 5 0
+[ -e /dev/loop-control ] || mknod /dev/loop-control c 10 237 2>/dev/null || true
+[ -b /dev/loop0 ] || mknod /dev/loop0 b 7 0 2>/dev/null || true
+
+# Load the storage and filesystem modules needed to read the boot medium.
+if [ -f /modules.load ]; then
+    while IFS= read -r mod; do
+        [ -n "$mod" ] && insmod "/lib/modules/$mod" 2>/dev/null
+    done < /modules.load
+fi
+
+sleep 1
+
+BOOTDEV=""
+find_iso() {
+    for dev in /dev/sr0 /dev/sr1 \
+               /dev/sda /dev/sdb /dev/sdc /dev/sdd /dev/sde \
+               /dev/sda1 /dev/sdb1 /dev/sdc1 /dev/sdd1 /dev/sde1 \
+               /dev/hda /dev/hdb /dev/hda1 /dev/hdb1 \
+               /dev/vda /dev/vda1 /dev/vdb /dev/vdb1 \
+               /dev/nvme0n1 /dev/nvme0n1p1 /dev/mmcblk0 /dev/mmcblk0p1; do
+        [ -b "$dev" ] || continue
+        if mount -t iso9660 -o ro "$dev" /media 2>/dev/null; then
+            if [ -f /media/aegis/live/rootfs.squashfs ]; then
+                BOOTDEV="$dev"
+                return 0
+            fi
+            umount /media 2>/dev/null || true
+        fi
+    done
+    return 1
+}
+
+i=0
+while [ "$i" -lt 20 ]; do
+    if find_iso; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+
+if [ -z "$BOOTDEV" ]; then
+    echo "<3>aegis-initramfs: AEGIS boot medium not found" > /dev/kmsg 2>/dev/null || true
+    echo "AEGIS boot medium not found. Press Enter to reboot."
+    read -r dummy
+    reboot -f
+    while true; do sleep 60; done
+fi
+
+echo "<3>aegis-initramfs: boot medium $BOOTDEV" > /dev/kmsg 2>/dev/null || true
+
+if ! mount -t squashfs -o ro,loop /media/aegis/live/rootfs.squashfs /newroot 2>/dev/null; then
+    losetup /dev/loop0 /media/aegis/live/rootfs.squashfs 2>/dev/null || true
+    mount -t squashfs -o ro /dev/loop0 /newroot
+fi
+
+mkdir -p /newroot/media /newroot/dev /newroot/proc /newroot/sys
+mount --move /media /newroot/media 2>/dev/null || true
+mount --move /dev /newroot/dev 2>/dev/null || true
+mount --move /proc /newroot/proc 2>/dev/null || true
+mount --move /sys /newroot/sys 2>/dev/null || true
+
+exec switch_root /newroot /sbin/aegis-init
