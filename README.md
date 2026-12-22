@@ -18,7 +18,8 @@ The full user guide is in [aegis/README.md](aegis/README.md).
 ## Verification
 
 - `python3 tools/verify_offline.py`: **PASS**. All local files exist. No remote resource loads, no network APIs and no external requests.
-- Browser smoke test (`tools/test/smoke.js`, Playwright with Chromium): **109 of 109 checks pass** over HTTP, over `file://` and in a 390×844 mobile viewport. There were no console errors and no external requests. The checks cover every module, the map tools, the offline helper's positive and negative questions, the skip link, and phone layout.
+- Browser smoke test (`tools/test/smoke.js`, Playwright with **Chromium and Firefox**): **109 of 109 checks pass in each engine** over HTTP, over `file://` and in a 390×844 mobile viewport. There were no console errors and no external requests. The checks cover every module, the map tools, the offline helper's positive and negative questions, the skip link, and phone layout. Run it with `node tools/test/smoke.js <baseUrl>`; both engines run every time (`ENGINES=chromium` or `ENGINES=firefox` runs one).
+- Deep audit (`tools/test/audit.js`): **305 of 305 checks pass on Chromium** (275 of 275 on Firefox; print PDF checks use Chromium only). It checks four viewports (320×568, 768×1024, 1440×900, 844×390 landscape), a keyboard pass and accessibility checks on every page, the Morse tool and map tools from the keyboard, A4 and Letter print/PDF output for an article, a guide and a food entry, data sanity on 20 random items of each kind, and 44 realistic helper questions.
 
 ## USB use
 

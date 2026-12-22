@@ -64,7 +64,8 @@ Run these from the project root, one level above `aegis`:
 | `python3 tools/fetch_wikipedia.py` | Downloads the article list again from the English Wikipedia API and rebuilds `aegis/data/wiki.js`. Uses `tools/cache/wiki_raw.json` when present. Add `--refresh` to ignore the cache |
 | `python3 tools/fetch_maps.py` | Downloads Leaflet 1.9.4 and Natural Earth 1:110m data and rebuilds `aegis/data/maps/world.js`. Add `--refresh` to ignore the cache |
 | `python3 tools/verify_offline.py` | Static check: local file references exist, no remote loads or network APIs, no unexpected URL domains |
-| `node tools/test/smoke.js http://127.0.0.1:3000/` | Optional browser test (109 checks; needs Playwright with Chromium and a local static server) |
+| `node tools/test/smoke.js http://127.0.0.1:3000/aegis/` | Optional browser smoke test (109 checks in Chromium and 109 in Firefox; needs Playwright with both engines: `npx playwright install chromium firefox`) |
+| `node tools/test/audit.js http://127.0.0.1:3000/aegis/` | Optional deep audit: viewport edges, keyboard and accessibility, A4/Letter print PDF (Chromium), data sanity and 44 helper questions |
 
 To change the article list, edit `TOPICS` in `tools/fetch_wikipedia.py` and run it again. The Python tools use only the standard library. Cached downloads can be deleted at any time; they are not needed to run the app.
 
