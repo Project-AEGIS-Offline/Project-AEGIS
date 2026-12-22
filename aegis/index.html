@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#090c0a">
+  <title>AEGIS · Offline Field Reference</title>
+  <meta name="description" content="Project AEGIS: Aid, Emergency Guides, &amp; Information System. Offline first aid, a pre-downloaded Wikipedia library, maps, a wilderness food guide, a local helper and a radio reference. No internet needed.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/css/aegis.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation"></aside>
+    <div class="sidebar-scrim" id="sidebar-scrim"></div>
+
+    <div class="shell">
+      <header class="topbar" id="topbar"></header>
+
+      <main class="main" id="main" tabindex="-1">
+        <noscript>
+          <div class="notice red" style="margin-bottom:16px">
+            <strong>JavaScript is off.</strong> AEGIS needs JavaScript to show its pages. Turn it on in your browser and reload this file.
+          </div>
+        </noscript>
+        <div id="view" aria-live="polite">
+          <p class="muted">Loading the offline library…</p>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <p><strong>AEGIS</strong> is a study and field reference. It does not replace emergency services, poison control, or certified first aid training. In an emergency, call your local emergency number.</p>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="#/about">About &amp; sources</a>
+          <a href="#/emergency">Emergency</a>
+          <a href="#/wiki">Library</a>
+        </nav>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Offline data: classic scripts so the app also runs from file:// on a USB drive. -->
+  <script src="data/protocols.js"></script>
+  <script src="data/food.js"></script>
+  <script src="data/radio.js"></script>
+  <script src="data/maps/world.js"></script>
+  <script src="data/maps/tiles.js"></script>
+  <script src="data/wiki.js"></script>
+
+  <!-- Map engine (local copy). -->
+  <script src="vendor/leaflet/leaflet.js"></script>
+
+  <!-- Application. -->
+  <script src="assets/js/core.js"></script>
+  <script src="assets/js/app.js"></script>
+  <script src="assets/js/wiki.js"></script>
+  <script src="assets/js/food.js"></script>
+  <script src="assets/js/maps.js"></script>
+  <script src="assets/js/assistant.js"></script>
+  <script src="assets/js/radio.js"></script>
+  <script>
+    (function () {
+      function start() {
+        if (window.AEGIS && window.AEGIS.start) { window.AEGIS.start(); }
+      }
+      if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
+    })();
+  </script>
+</body>
+</html>
