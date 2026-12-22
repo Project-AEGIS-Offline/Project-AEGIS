@@ -1,0 +1,5 @@
+#!/bin/sh
+# Power off the computer.
+sync
+/sbin/poweroff -f
+echo o > /proc/sysrq-trigger 2>/dev/null || true

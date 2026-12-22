@@ -1,0 +1,6 @@
+#!/bin/sh
+# Close the kiosk browser. The session loop then shows the exit dialog.
+pkill -TERM -f '/usr/lib/chromium/chromium --kiosk' 2>/dev/null \
+    || pkill -TERM -x chromium 2>/dev/null \
+    || true
+exit 0

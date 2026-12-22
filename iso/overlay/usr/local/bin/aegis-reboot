@@ -1,0 +1,5 @@
+#!/bin/sh
+# Restart the computer.
+sync
+/sbin/reboot -f
+echo b > /proc/sysrq-trigger 2>/dev/null || true

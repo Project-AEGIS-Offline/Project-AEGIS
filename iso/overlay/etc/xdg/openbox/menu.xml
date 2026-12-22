@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="AEGIS">
+    <item label="Open / restart AEGIS">
+      <action name="Execute">
+        <command>/usr/local/bin/aegis-restart</command>
+      </action>
+    </item>
+    <item label="Close AEGIS browser">
+      <action name="Execute">
+        <command>/usr/local/bin/aegis-close</command>
+      </action>
+    </item>
+    <separator/>
+    <item label="Shut down">
+      <action name="Execute">
+        <command>/usr/local/bin/aegis-shutdown</command>
+      </action>
+    </item>
+    <item label="Reboot">
+      <action name="Execute">
+        <command>/usr/local/bin/aegis-reboot</command>
+      </action>
+    </item>
+  </menu>
+</openbox_menu>

@@ -1,0 +1,83 @@
+#!/bin/sh
+# X session for the AEGIS kiosk: Openbox (keys and root menu) + Chromium
+# in kiosk mode on the read-only app at file:///opt/aegis/index.html.
+
+export HOME=/home/aegis
+export XDG_CONFIG_HOME=/home/aegis/.config
+export XDG_CACHE_HOME=/home/aegis/.cache
+export XDG_DATA_HOME=/home/aegis/.local/share
+export XDG_RUNTIME_DIR=/run/aegis
+export DISPLAY="${DISPLAY:-:0}"
+
+mkdir -p "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
+
+klog() {
+    echo "<3>aegis-session: $*" > /dev/kmsg 2>/dev/null || true
+}
+
+# No screen blanking or DPMS while the kiosk is open.
+/usr/bin/xset s off s noblank -dpms 2>/dev/null || true
+
+/usr/bin/openbox --config-file /etc/xdg/openbox/rc.xml >/tmp/openbox.log 2>&1 &
+OB_PID=$!
+sleep 1
+
+while true; do
+    rm -f /tmp/aegis-restart
+    if [ "$1" != "quiet" ]; then
+        for n in /sys/class/input/input*/name; do
+            [ -r "$n" ] && klog "input: $(cat "$n")"
+        done
+        if [ -r /tmp/Xorg.log ]; then
+            grep -iE 'libinput|udev|pointer|mouse|keyboard|psmouse|usbhid|input' /tmp/Xorg.log \
+                | tail -n 20 | while IFS= read -r line; do klog "Xorg: $line"; done
+        fi
+        set -- quiet
+    fi
+    klog "starting Chromium kiosk"
+    /usr/lib/chromium/chromium --kiosk file:///opt/aegis/index.html \
+        --no-sandbox --no-first-run --no-default-browser-check \
+        --user-data-dir=/tmp/aegis-chromium \
+        --disk-cache-dir=/tmp/aegis-chromium/cache \
+        --disable-dev-shm-usage \
+        --disable-background-networking --disable-component-update \
+        --disable-sync --disable-translate \
+        --disable-features=Translate,TranslateUI,MediaRouter,OptimizationHints \
+        --metrics-recording-only --password-store=basic \
+        --disable-session-crashed-bubble --disable-infobars \
+        >/tmp/chromium.log 2>&1
+    crc=$?
+    klog "Chromium exited rc=$crc"
+    if [ -s /tmp/chromium.log ]; then
+        grep -v 'crashpad' /tmp/chromium.log | tail -n 40 \
+            | while IFS= read -r line; do klog "chromium: $line"; done
+        tail -n 3 /tmp/chromium.log | while IFS= read -r line; do klog "chromium-tail: $line"; done
+    fi
+
+    if [ -f /tmp/aegis-restart ]; then
+        rm -f /tmp/aegis-restart
+        continue
+    fi
+
+    klog "showing exit dialog"
+    /usr/bin/xmessage -center -title "AEGIS" \
+        -xrm '*font: -misc-fixed-medium-r-normal--20-200-75-75-c-100-iso8859-1' \
+        -buttons "Start AEGIS:10,Shut down:11,Reboot:12" -default "Start AEGIS" \
+        "AEGIS browser closed.
+
+Start AEGIS: open the app again.
+Shut down: turn off the computer.
+Reboot: restart the computer.
+
+Keys: Ctrl+Alt+Q close browser
+      Ctrl+Alt+S shut down
+      Ctrl+Alt+R restart AEGIS
+      Ctrl+Alt+Esc menu" >/dev/null 2>&1
+    rc=$?
+    klog "exit dialog returned $rc"
+    case "$rc" in
+        11) /usr/local/bin/aegis-shutdown ;;
+        12) /usr/local/bin/aegis-reboot ;;
+        *) ;;
+    esac
+done

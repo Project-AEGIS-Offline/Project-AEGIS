@@ -1,0 +1,83 @@
+#!/bin/sh
+# AEGIS live image PID 1.
+# The root filesystem is a read-only SquashFS. Everything that needs to be
+# written lives in RAM (tmpfs): /tmp, /run, /home, /var/log, /var/lib/xkb.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+export HOME=/home/aegis
+export XDG_RUNTIME_DIR=/run/aegis
+
+log() {
+    echo "<3>aegis: $*" > /dev/kmsg 2>/dev/null || true
+}
+
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+
+mkdir -p /dev/pts /dev/shm /tmp /run /home /var/log /var/lib/xkb
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs -o mode=1777,size=96m tmpfs /dev/shm 2>/dev/null || true
+mount -t tmpfs -o mode=1777,size=256m tmpfs /tmp 2>/dev/null || true
+mount -t tmpfs -o mode=1777,size=64m tmpfs /run 2>/dev/null || true
+mount -t tmpfs -o mode=0755,size=768m tmpfs /home 2>/dev/null || true
+mount -t tmpfs -o mode=0755,size=32m tmpfs /var/log 2>/dev/null || true
+mount -t tmpfs -o mode=0755,size=4m tmpfs /var/lib/xkb 2>/dev/null || true
+
+mkdir -p /home/aegis/Downloads /home/aegis/.config /home/aegis/.cache \
+         /run/udev /run/dbus /run/aegis /run/pulse
+chmod 700 /run/aegis
+hostname aegis 2>/dev/null || true
+
+log "root mounted (read-only); starting udev"
+
+/sbin/udevd --daemon 2>/dev/null || true
+/usr/bin/udevadm trigger --type=subsystems --action=add 2>/dev/null || true
+/usr/bin/udevadm trigger --type=devices --action=add 2>/dev/null || true
+/usr/bin/udevadm settle --timeout=15 2>/dev/null || true
+
+# Load common graphics and input drivers explicitly (best effort). Cards
+# without a driver fall back to efifb/vesa/simpledrm.
+for m in virtio_gpu bochs cirrus qxl i915 amdgpu radeon nouveau vkms; do
+    /sbin/modprobe "$m" 2>/dev/null || true
+done
+for m in psmouse usbhid hid_generic hid evdev; do
+    /sbin/modprobe "$m" 2>/dev/null || true
+done
+
+# Sound: a per-boot PulseAudio server. Hardware sinks appear when a sound
+# card exists; a null sink keeps Web Audio (radio, Morse) working without one.
+/usr/bin/dbus-daemon --system --fork --nopidfile >/tmp/dbus.log 2>&1 || true
+/usr/bin/pulseaudio -n --daemonize=yes --exit-idle-time=-1 --disallow-exit \
+    --log-target=file:/tmp/pulse.log \
+    --load="module-udev-detect" \
+    --load="module-native-protocol-unix auth-anonymous=1" \
+    --load="module-always-sink" \
+    --load="module-null-sink sink_name=aegis_null" \
+    >/tmp/pulse-start.log 2>&1 || true
+if /usr/bin/pulseaudio --check 2>/dev/null; then
+    log "pulseaudio running"
+else
+    log "pulseaudio NOT running"
+    head -n 3 /tmp/pulse-start.log 2>/dev/null | while IFS= read -r line; do log "pulse: $line"; done
+fi
+
+log "starting X session"
+
+# openvt gives Xorg a real controlling console (VT 7). If the session exits,
+# start it again.
+while true; do
+    if command -v openvt >/dev/null 2>&1; then
+        openvt -c 7 -f -s -w /usr/bin/xinit /usr/local/bin/aegis-session -- \
+            /usr/bin/Xorg :0 -ac -nolisten tcp -noreset -logfile /tmp/Xorg.log
+    else
+        /usr/bin/xinit /usr/local/bin/aegis-session -- \
+            /usr/bin/Xorg :0 -ac -nolisten tcp -noreset -logfile /tmp/Xorg.log
+    fi
+    log "X session ended; restarting"
+    if [ -f /tmp/Xorg.log ]; then
+        tail -n 6 /tmp/Xorg.log | while IFS= read -r line; do log "Xorg: $line"; done
+    fi
+    sleep 2
+done
