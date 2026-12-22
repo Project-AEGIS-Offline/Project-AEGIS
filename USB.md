@@ -3,10 +3,10 @@
 This image starts a PC straight into the offline AEGIS app, full screen, from a
 USB stick. Nothing is installed. No network is used or needed.
 
-- **Download:** [AEGIS-live-v1.0.iso](https://anondrop.net/qkmxpcmijh7movx3zefa) (AnonDrop)
-- **Size:** 443,338,752 bytes (422.8 MiB / 423 MB)
+- **Download:** [AEGIS-live-v1.0.iso](https://anondrop.net/zlegsfwm55io3m7cbv3a) (AnonDrop)
+- **Size:** 444,088,320 bytes (423.5 MiB / 424 MB)
 - **Version:** v1.0 live USB image (December 2026)
-- **SHA256:** `99403dbc9a516a662db970fa4e37f21891b7f1e40dfea42f73e58d56b5ee2d04`
+- **SHA256:** `96cedfa32abda46e0514e6f037fc6e74accff28bc80b76049642edf5d1dff4aa`
 
 The AnonDrop link opens a download page. Click the download button. AnonDrop
 then asks one more click: **"I understand, download anyway"**. The file was
@@ -33,7 +33,7 @@ The SHA256 must match the value above. The build also writes
 | Keys and menu | Openbox key bindings and a small root menu; see "Keys and menu". |
 | Boot loader | GRUB 2.12 with a 2-second menu: **AEGIS live - start AEGIS** (default), **AEGIS live - safe graphics (nomodeset)**, **Shut down**, **Reboot**. |
 | Boot files | `/aegis/vmlinuz`, `/aegis/initrd.img`, `/aegis/live/rootfs.squashfs`, `/boot/grub/` (BIOS and UEFI modules). |
-| Medium | Hybrid ISO: El Torito for CD-ROM, GRUB MBR and EFI boot image with GPT/MBR partitions for USB sticks. Boots on legacy BIOS and on UEFI. |
+| Medium | Hybrid ISO: El Torito for CD-ROM, GRUB MBR for BIOS USB, and a GPT + MBR 0xEF EFI partition (FAT16, 16 MB, `EFI/BOOT/BOOTX64.EFI`) for UEFI USB. A copy of `BOOTX64.EFI` is also in the ISO tree. Boots on legacy BIOS and on UEFI. |
 
 There is no network manager, no browser network setup and no installer. The
 app is the same local HTML build as the zip and the online folder.
@@ -117,10 +117,11 @@ hybrid image, but raw/DD mode is the tested layout).
 | `/` | In the app: move focus to the search box. |
 | `Ctrl+P` | Print. In Chromium this opens the print preview; choose **Save as PDF**. |
 
-With the exit dialog open: click a button, or use `Tab`/arrow keys and `Enter`.
-`Enter` on the default button starts AEGIS again. In the Openbox menu, use the
-arrow keys and `Enter`, or click an item (the first item is highlighted when
-the menu opens; two Down presses reach **Shut down**).
+With the exit dialog open: click a button, or press `Enter` to start AEGIS
+again (the default button). The **Shut down** and **Reboot** buttons need a
+mouse click; `Ctrl+Alt+S` and the Openbox menu are keyboard-only alternatives.
+In the Openbox menu, use the arrow keys and `Enter`, or click an item (the first
+item is highlighted when the menu opens; two Down presses reach **Shut down**).
 
 Printing: AEGIS has no printer setup. `Ctrl+P` opens Chromium's print preview
 and **Save as PDF** opens a file dialog. Save in **Downloads**
@@ -156,7 +157,9 @@ The script:
    finds the ISO filesystem on CD-ROM or USB, mounts the SquashFS root
    read-only and starts `/sbin/aegis-init`.
 5. Packs the root with `mksquashfs` (xz) and writes the hybrid BIOS + UEFI ISO
-   with `grub-mkimage`, `mtools` and `xorriso`; then writes the SHA256 file.
+   with `grub-mkimage`, `mtools` and `xorriso` (El Torito BIOS + EFI plus a
+   hybrid MBR + GPT layout with a 0xEF EFI partition); then writes the SHA256
+   file.
 
 Build tools: `xorriso`, `squashfs-tools`, `mtools`, `grub-pc-bin`,
 `grub-efi-amd64-bin`, `grub-common`, `grub2-common`, `cpio`, `gzip`, `awk`,
@@ -192,8 +195,12 @@ All of these were run on the final image (SHA256 above):
   `apt-get download`, fresh SquashFS and ISO). Exit status 0.
 - **Checksum:** `sha256sum -c dist/AEGIS-live-v1.0.iso.sha256` passes.
 - **Image structure:** XORRISO shows the `AEGIS_LIVE` volume with ISO9660 + Joliet
-  + Rock Ridge, a BIOS El Torito boot image, an EFI El Torito boot image and
-  hybrid MBR/GPT. `unsquashfs` unpacks the root; `/opt/aegis` has 28 files and
+  + Rock Ridge, a BIOS El Torito boot image, an EFI El Torito boot image, and a
+  hybrid MBR + GPT layout (system area summary `MBR ... GPT`; MBR partition 2
+  type 0xEF, 32,768 sectors, `/boot/grub/efi.img`; GPT partition for
+  `/boot/grub/efi.img`); `EFI/BOOT/BOOTX64.EFI` is also in the ISO tree;
+  `iso/work/xorriso.log` has no warnings. `unsquashfs` unpacks the root;
+  `/opt/aegis` has 28 files and
   is byte-identical to `aegis/` in the repository (tree SHA256 compare);
   `/etc/aegis-live-release`, the kiosk scripts, the Openbox config, the fixed
   fonts.dir and the initramfs modules (storage, USB, SquashFS, ISO9660) are in
@@ -212,12 +219,16 @@ All of these were run on the final image (SHA256 above):
   entries), Radio & Comms (85 channels); Morse tool Play → "Playing..." state;
   `/` then typing `tourniquet` and Enter gives 6 of 157 results; `Ctrl+P` →
   print preview → Save as PDF → GTK file dialog → saved
-  `Overview · AEGIS.pdf` (387.0 kB) in Downloads; `Ctrl+Alt+Q` exit dialog
-  (readable 10x20 font); `Ctrl+Alt+R` from the dialog restarts AEGIS; the
-  `Ctrl+Alt+Esc` menu opens; menu **Shut down** powers off the VM and menu
-  **Reboot** restarts the VM; `Ctrl+Alt+S` powers off the VM (tested in the
-  BIOS disk, BIOS USB, UEFI CD and UEFI USB boots); `Ctrl+Alt+R` with the
-  browser open restarts it. The ISO file SHA256 was unchanged after the hybrid-disk test.
+  `Overview · AEGIS.pdf` (386.9 kB) in Downloads; `Alt+F4` closes the browser
+  and shows the exit dialog; `Enter` in the exit dialog (default **Start
+  AEGIS**) restarts AEGIS; the mouse **Shut down** button in the exit dialog
+  powers off the VM; `Ctrl+Alt+Q` shows the exit dialog (readable 10x20 font);
+  `Ctrl+Alt+R` from the dialog restarts AEGIS; the `Ctrl+Alt+Esc` menu opens;
+  menu **Shut down** powers off the VM and menu **Reboot** restarts the VM;
+  `Ctrl+Alt+S` powers off the VM (tested in the BIOS disk, BIOS USB, UEFI CD
+  and UEFI USB boots); `Ctrl+Alt+R` with the browser open restarts it
+  (Chromium exits with code 0 and starts again). The ISO file SHA256 was
+  unchanged after the hybrid-disk test.
 - **Download check:** the uploaded ISO was fetched back from the AnonDrop page
   in a browser (`I understand, download anyway`) and its SHA256 matched the
   value above.
@@ -239,7 +250,10 @@ All of these were run on the final image (SHA256 above):
 - **Printing:** only **Save as PDF** was tested. No printer drivers or printer
   setup exist. Saved PDFs live in RAM and are lost at power off.
 - **Input:** a USB mouse and a USB keyboard were tested in the VM. PS/2 and
-  laptop touchpads were not tested. The keyboard layout is US.
+  laptop touchpads were not tested. The keyboard layout is US. In the exit
+  dialog, `Enter` (default) and a mouse click on **Shut down** were tested;
+  `Tab`/arrow navigation between the dialog buttons was not (use the mouse or
+  the keys/menu above for the other actions).
 - **Network:** the image has no network setup and no Wi-Fi/ethernet manager and
   was booted with no network device. It does not need one.
 - **No persistence:** bookmarks, saved map marks, station log, saved PDFs and
