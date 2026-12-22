@@ -4,10 +4,10 @@
 
 ## Download
 
-- Full offline package: [AEGIS-offline-v1.0.zip](https://anondrop.net/645tvho4c2ghm7snkfmq)
-- Size: 1,646,471 bytes
+- Full offline package: [AEGIS-offline-v1.0.zip](https://anondrop.net/hfzf5a4litzdg43ucwwa)
+- Size: 1,646,963 bytes
 - Version: v1.0 (round 3 audit build)
-- SHA256: `9f47fbc41ce35a07bc46533b258de560dc5bad4cdc8f864950b516d981de948f`
+- SHA256: `c325c41149ddcfff16d0bfeec29bbaa9dd96811b209a9313772a2791d0e1872a`
 
 The link opens an AnonDrop download page. Click the download button on that page. AnonDrop then asks one more click: **"I understand, download anyway"** before the file downloads.
 
@@ -33,7 +33,7 @@ The GitHub app tool limits each file it can send (about 70 KB and more fail). So
 - `aegis/data/`: `radio.js`, `maps/tiles.js`
 - `aegis/vendor/leaflet/`: `LICENSE`, `leaflet.css`, `images/*.png`
 - `tools/`: `fetch_maps.py`, `register_tiles.py`, `verify_offline.py`, plus an **older copy** of `fetch_wikipedia.py`
-- `tools/test/`: `ai-probe.js`, `package.json`, `package-lock.json`, plus an **older copy** of `smoke.js`
+- `tools/test/`: `ai-probe.js`, `package.json`, `package-lock.json`, `pdf_check.py` (current), plus an **older copy** of `smoke.js`
 
 "Older copy" means the file is in the repository, but it does not have the round 2 and round 3 fixes. The zip has the current version of every file.
 
@@ -47,8 +47,7 @@ The GitHub app tool limits each file it can send (about 70 KB and more fail). So
 | `aegis/vendor/leaflet/leaflet.js` | 147,552 |
 | `aegis/data/maps/world.js` | 328,811 |
 | `aegis/data/wiki.js` | 3,788,508 |
-| `tools/test/audit.js` | 50,553 |
-| `tools/test/pdf_check.py` | 3,148 |
-| `dist/AEGIS-offline-v1.0.zip` | 1,646,471 |
+| `tools/test/audit.js` | 51,485 |
+| `dist/AEGIS-offline-v1.0.zip` | 1,646,963 |
 
 `aegis/index.html` loads `aegis.css`, `data/protocols.js`, `data/food.js`, `data/wiki.js`, `leaflet.js` and `maps/world.js`. Without them the app page does not work. Download the zip for the full app.
