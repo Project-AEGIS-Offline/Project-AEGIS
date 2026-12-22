@@ -19,21 +19,10 @@ klog() {
 /usr/bin/xset s off s noblank -dpms 2>/dev/null || true
 
 /usr/bin/openbox --config-file /etc/xdg/openbox/rc.xml >/tmp/openbox.log 2>&1 &
-OB_PID=$!
 sleep 1
 
 while true; do
     rm -f /tmp/aegis-restart
-    if [ "$1" != "quiet" ]; then
-        for n in /sys/class/input/input*/name; do
-            [ -r "$n" ] && klog "input: $(cat "$n")"
-        done
-        if [ -r /tmp/Xorg.log ]; then
-            grep -iE 'libinput|udev|pointer|mouse|keyboard|psmouse|usbhid|input' /tmp/Xorg.log \
-                | tail -n 20 | while IFS= read -r line; do klog "Xorg: $line"; done
-        fi
-        set -- quiet
-    fi
     klog "starting Chromium kiosk"
     /usr/lib/chromium/chromium --kiosk file:///opt/aegis/index.html \
         --no-sandbox --no-first-run --no-default-browser-check \

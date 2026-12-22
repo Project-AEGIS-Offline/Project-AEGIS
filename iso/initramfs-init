@@ -27,20 +27,26 @@ fi
 sleep 1
 
 BOOTDEV=""
+try_mount() {
+    dev="$1"
+    [ -b "$dev" ] || return 1
+    if mount -t iso9660 -o ro "$dev" /media 2>/dev/null; then
+        if [ -f /media/aegis/live/rootfs.squashfs ]; then
+            BOOTDEV="$dev"
+            return 0
+        fi
+        umount /media 2>/dev/null || true
+    fi
+    return 1
+}
 find_iso() {
-    for dev in /dev/sr0 /dev/sr1 \
-               /dev/sda /dev/sdb /dev/sdc /dev/sdd /dev/sde \
-               /dev/sda1 /dev/sdb1 /dev/sdc1 /dev/sdd1 /dev/sde1 \
-               /dev/hda /dev/hdb /dev/hda1 /dev/hdb1 \
-               /dev/vda /dev/vda1 /dev/vdb /dev/vdb1 \
-               /dev/nvme0n1 /dev/nvme0n1p1 /dev/mmcblk0 /dev/mmcblk0p1; do
-        [ -b "$dev" ] || continue
-        if mount -t iso9660 -o ro "$dev" /media 2>/dev/null; then
-            if [ -f /media/aegis/live/rootfs.squashfs ]; then
-                BOOTDEV="$dev"
-                return 0
-            fi
-            umount /media 2>/dev/null || true
+    # Try every block device and partition the kernel knows about.
+    for d in /sys/class/block/*; do
+        [ -e "$d" ] || continue
+        n="${d##*/}"
+        case "$n" in loop*|ram*|zram*|nbd*) continue ;; esac
+        if try_mount "/dev/$n"; then
+            return 0
         fi
     done
     return 1

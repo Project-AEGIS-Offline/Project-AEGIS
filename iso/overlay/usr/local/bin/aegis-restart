@@ -1,11 +1,5 @@
 #!/bin/sh
 # Restart the kiosk browser (also closes the exit dialog if it is open).
-klog() {
-    echo "<3>aegis-restart: $*" > /dev/kmsg 2>/dev/null || true
-}
-klog "restart requested"
 touch /tmp/aegis-restart
-if pkill -KILL -f '/usr/bin/xmessage' 2>/dev/null || pkill -KILL xmessage 2>/dev/null; then
-    klog "closed exit dialog"
-fi
+pkill -KILL -f '/usr/bin/xmessage' 2>/dev/null || true
 exec /usr/local/bin/aegis-close

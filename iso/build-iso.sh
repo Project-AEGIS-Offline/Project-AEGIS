@@ -228,11 +228,7 @@ build_rootfs() {
 
 inject_live_files() {
     log "Installing AEGIS app and kiosk files"
-    if [ "$(id -u)" -eq 0 ]; then
-        cp -a "$HERE/overlay/." "$ROOTFS/"
-    else
-        cp -a "$HERE/overlay/." "$ROOTFS/"
-    fi
+    cp -a "$HERE/overlay/." "$ROOTFS/"
     chmod 755 "$ROOTFS/sbin/aegis-init" \
         "$ROOTFS/usr/local/bin/aegis-session" \
         "$ROOTFS/usr/local/bin/aegis-close" \
@@ -383,17 +379,21 @@ EOF
     mformat -i "$isodir/boot/grub/efi.img" ::
     mmd -i "$isodir/boot/grub/efi.img" ::/EFI ::/EFI/BOOT
     mcopy -i "$isodir/boot/grub/efi.img" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+    # Also put a copy in the ISO tree (xorriso asks for it; some tools use it).
+    mkdir -p "$isodir/EFI/BOOT"
+    cp "$WORK/BOOTX64.EFI" "$isodir/EFI/BOOT/BOOTX64.EFI"
 
     mkdir -p "$OUTDIR"
     rm -f "$ISO" "$ISO.sha256"
     # Hybrid image: El Torito for CD-ROM, GRUB MBR for USB sticks (BIOS),
-    # EFI El Torito + GPT for USB sticks and CD-ROM (UEFI).
+    # EFI El Torito + GPT/MBR 0xEF EFI partition for USB sticks and CD-ROM
+    # (UEFI). -part_like_isohybrid is required for the GPT/MBR partitions.
     xorriso -as mkisofs -R -J -V AEGIS_LIVE -o "$ISO" \
         --grub2-mbr "$grubdir/i386-pc/boot_hybrid.img" \
         -b boot/grub/i386-pc/eltorito.img -no-emul-boot -boot-load-size 4 \
         -boot-info-table --grub2-boot-info \
         -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot \
-        -isohybrid-gpt-basdat \
+        -isohybrid-gpt-basdat -part_like_isohybrid \
         "$isodir" >> "$WORK/xorriso.log" 2>&1
     rm -f "$ISO.sha256"
     ( cd "$OUTDIR" && sha256sum "$(basename "$ISO")" > "$(basename "$ISO").sha256" )
