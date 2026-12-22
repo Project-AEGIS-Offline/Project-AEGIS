@@ -85,6 +85,7 @@
         '<div class="chip-row" role="group" aria-label="Filter by category">' + chips + '</div>' +
       '</div>' +
       '<div class="result-meta" id="food-meta"></div>' +
+      '<h2 class="sr-only">Food entries</h2>' +
       '<div class="food-grid" id="food-grid"></div>' +
     '</div>';
   }
