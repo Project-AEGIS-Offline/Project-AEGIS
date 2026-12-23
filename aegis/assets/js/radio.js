@@ -51,7 +51,7 @@
       '</div>' +
       '<div class="notice amber" style="margin-bottom:4px">' + icon('info') + '<div><strong>What “offline radio” means here.</strong> ' + esc(R.boundary || '') + '</div></div>' +
       '<nav class="tabs" aria-label="Radio sections">' + tabs + '</nav>' +
-      '<div class="radio-tab" id="radio-tab">' + body + '</div>' +
+      '<div class="radio-tab" id="radio-tab"><h2 class="sr-only">' + esc((TABS.find((t) => t.id === tab) || { label: 'Radio' }).label) + '</h2>' + body + '</div>' +
     '</div>';
   }
 

@@ -125,6 +125,8 @@ def clean_extract(text: str) -> str:
             kept.append(heading.strip() + "\n" + body.strip())
         i += 2
     out = "\n\n".join(p for p in kept if p.strip())
+    # Plain-text extracts can still carry an empty image caption block.
+    out = re.sub(r"\[\[\s*(?:File|Image):[^\]]*\]\]", "", out)
     out = re.sub(r"[ \t]+\n", "\n", out)
     out = re.sub(r"\n{3,}", "\n\n", out)
     return out.strip()

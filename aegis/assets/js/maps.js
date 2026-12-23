@@ -31,10 +31,11 @@
       '</div>' +
       '<div class="maps-layout">' +
         '<div class="map-panel">' +
-          '<div id="aegis-map" role="application" aria-label="Offline world map"></div>' +
+          '<div id="aegis-map" role="application" tabindex="0" aria-label="Offline world map. Use arrow keys to pan, plus and minus to zoom, and Enter to place a point at the center."></div>' +
           '<div class="map-badge">' + icon('layers') + ' Natural Earth 1:110m · vector base</div>' +
         '</div>' +
         '<aside class="map-side" aria-label="Map tools">' +
+          '<h2 class="sr-only">Map tools</h2>' +
           '<section class="map-block panel"><h3>' + icon('search') + ' Find a city</h3>' +
             '<div class="city-search"><input class="input" id="city-input" type="search" placeholder="City or country (e.g. Nairobi)" autocomplete="off" aria-label="Search cities"></div>' +
             '<div class="city-results" id="city-results"></div>' +
@@ -43,7 +44,7 @@
           '<section class="map-block panel"><h3>' + icon('pin') + ' Mark a location</h3>' +
             '<div class="coord-row"><span class="coord-readout" id="coord-live">Move over the map</span></div>' +
             '<div class="inline-form"><input class="input" id="mark-name" type="text" maxlength="40" placeholder="Name (Camp, water, cache…)" aria-label="Mark name"><button class="btn btn-primary btn-sm" id="save-mark" type="button" disabled>' + icon('plus') + ' Save</button></div>' +
-            '<p class="hint" id="mark-hint">Click the map to place the crosshair. Then name it and save. Marks stay in this browser.</p>' +
+            '<p class="hint" id="mark-hint">Click the map to place the crosshair. From the keyboard, focus the map and press Enter to place it at the center. Then name it and save. Marks stay in this browser.</p>' +
           '</section>' +
           '<section class="map-block panel"><h3>' + icon('ruler') + ' Tools</h3>' +
             '<div class="tool-row">' +
@@ -52,7 +53,7 @@
               '<button class="btn btn-ghost btn-sm" id="measure-clear" type="button">' + icon('x') + ' Clear</button>' +
             '</div>' +
             '<div class="measure-readout" id="measure-out"></div>' +
-            '<p class="hint">Measure gives straight-line distance over the Earth’s surface, not trail or road distance. “Locate me” needs device GPS and browser permission.</p>' +
+            '<p class="hint">Measure gives straight-line distance over the Earth’s surface, not trail or road distance. Turn Measure on, then click the map to add points. From the keyboard, focus the map and press Enter to add a point at the center. “Locate me” needs device GPS and browser permission.</p>' +
           '</section>' +
           '<section class="map-block panel"><h3>' + icon('pin') + ' Saved marks <span class="pill amber" id="mark-count" style="margin-left:auto">0</span></h3>' +
             '<div class="mark-list" id="mark-list"></div>' +
@@ -86,6 +87,12 @@
       style: (f) => ({ fillColor: LAND_COLORS[(f.properties || {}).CONTINENT] || '#22332a', fillOpacity: 1, color: '#4a6253', weight: 0.8 }),
       onEachFeature: (f, layer) => {
         const p = f.properties || {};
+        /* Country shapes are mouse targets only. Keep every path out of the tab
+           order so keyboard users move straight from the map to the tools. */
+        layer.on('add', () => {
+          const el = layer.getElement && layer.getElement();
+          if (el) { el.setAttribute('tabindex', '-1'); el.setAttribute('focusable', 'false'); }
+        });
         if (!canHover) return;
         layer.bindTooltip(esc(p.NAME || '') + (p.CONTINENT ? ' · ' + esc(p.CONTINENT) : ''), { sticky: true, direction: 'top', opacity: 0.95 });
         layer.on({
@@ -180,13 +187,13 @@
       if (!map.hasLayer(cursorMarker)) cursorMarker.addTo(map);
       coordLive.textContent = fmtCoord(pending.lat, pending.lng);
       saveBtn.disabled = false;
-      markHint.textContent = label || 'Name this spot and save it. Click elsewhere on the map to move the crosshair.';
+      markHint.textContent = label || 'Name this spot and save it. Click elsewhere on the map, or focus the map and press Enter, to move the crosshair.';
     }
     function clearPending() {
       pending = null;
       if (map.hasLayer(cursorMarker)) map.removeLayer(cursorMarker);
       saveBtn.disabled = true;
-      markHint.textContent = 'Click the map to place the crosshair. Then name it and save. Marks stay in this browser.';
+      markHint.textContent = 'Click the map to place the crosshair, or focus the map and press Enter. Then name it and save. Marks stay in this browser.';
     }
     saveBtn.addEventListener('click', () => {
       if (!pending) return;
@@ -239,7 +246,7 @@
     const measureBtn = view.querySelector('#measure-btn');
     function refreshMeasure() {
       measureLayer.clearLayers();
-      if (!mPoints.length) { measureOut.classList.remove('show'); measureOut.textContent = ''; measureBtn.classList.remove('is-active'); measureBtn.setAttribute('aria-pressed', 'false'); mapEl.classList.remove('is-measuring'); return; }
+      if (!mPoints.length) { measureOut.classList.remove('show'); measureOut.textContent = ''; measureBtn.classList.toggle('is-active', measuring); measureBtn.setAttribute('aria-pressed', measuring ? 'true' : 'false'); mapEl.classList.toggle('is-measuring', measuring); return; }
       L.polyline(mPoints.map((p) => [p.lat, p.lng]), { color: '#6ab8ff', weight: 2.5, dashArray: '6 6', opacity: 0.95 }).addTo(measureLayer);
       mPoints.forEach((p, i) => {
         L.circleMarker([p.lat, p.lng], { radius: 4, color: '#0c1820', weight: 1.5, fillColor: '#6ab8ff', fillOpacity: 1 }).bindTooltip(String(i + 1), { permanent: false }).addTo(measureLayer);
@@ -280,6 +287,21 @@
       else coordLive.textContent = fmtCoord(pending.lat, pending.lng);
     });
     mapEl.addEventListener('mouseleave', () => { coordLive.textContent = pending ? fmtCoord(pending.lat, pending.lng) : 'Move over the map'; });
+    /* Keyboard equal of a map click: Enter or Space on the focused map places
+       the point at the center of the view. Arrow keys and +/- pan and zoom
+       through Leaflet's own keyboard handler. */
+    mapEl.addEventListener('keydown', (e) => {
+      if (e.target !== mapEl) return;
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      e.preventDefault();
+      const c = map.getCenter();
+      if (measuring) {
+        mPoints.push({ lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5) });
+        refreshMeasure();
+        return;
+      }
+      setPending(c, 'Point placed at the center of the map. Move the map and press Enter again to change it, or name it below and save.');
+    });
 
     /* ---------- Locate ---------- */
     const locateLayer = L.layerGroup().addTo(map);

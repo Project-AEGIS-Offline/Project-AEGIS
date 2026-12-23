@@ -170,14 +170,7 @@ Environment options: `AEGIS_ISO_WORK=/path` (default `iso/work`),
 `AEGIS_ROOTFS=/path`, `AEGIS_REUSE_ROOTFS=1` (reuse an existing rootfs),
 `AEGIS_ISO_TOOLS=/path` (use an extracted tools directory).
 
-**Clean clone note.** The GitHub repository does not hold the large app files
-(`aegis.css`, `protocols.js`, `food.js`, `leaflet.js`, `wiki.js`, `world.js`):
-they are larger than the GitHub app tool file limit (about 70 KB) and are only
-in `dist/AEGIS-offline-v1.0.zip`. `iso/build-iso.sh` checks for them and stops
-with a list of missing files. To build from a GitHub clone, download the zip
-(see `DOWNLOAD.md`), unpack its `aegis/` folder into the clone (replacing the
-old copies), then run `bash iso/build-iso.sh`. A clone of the full project
-folder (the local repository, which tracks all 28 app files) builds as it is.
+**Clean clone note.** The repository holds all 28 app files in `aegis/` (the round 3 build), so a fresh clone builds as it is: run `bash iso/build-iso.sh`. The script checks for the app files and stops with a list if any are missing. The ISO itself is not tracked in git (it is over the GitHub 100 MB file limit); get it from the AnonDrop link above.
 
 **About the SpallOS tools.** No SpallOS ISO build files or notes are public or
 in this workspace: the SpallOS repository says its build instructions are

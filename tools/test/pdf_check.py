@@ -68,8 +68,18 @@ def main():
             on = [i for i, t in enumerate(pages) if hc in compact(t)]
             if on and not any(tc in compact(pages[i]) for i in on):
                 split.append(st['h'])
-        allc = compact(''.join(pages))
-        forb = [f for f in job.get('forbidden', []) if compact(f) and compact(f) in allc]
+        # Forbidden text must be a whole line (e.g. a printed skip link), so
+        # the same words inside an article paragraph do not count.
+        forb = []
+        for lines in page_lines:
+            for l in lines:
+                lc = compact(l)
+                if not lc:
+                    continue
+                for f in job.get('forbidden', []):
+                    fc = compact(f)
+                    if fc and lc == fc and f not in forb:
+                        forb.append(f)
         out.append({
             'name': job['name'], 'file': job['file'], 'pages': len(pages),
             'missingHeadings': missing[:5], 'orphanHeadings': orphans[:5],

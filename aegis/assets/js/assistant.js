@@ -10,7 +10,7 @@
   const STOP = new Set(('a an the and or of to in on for with without at by from as is are was were be been being it its ' +
     'this that these those i you he she they we me my your our their can could should would do does did how what when ' +
     'where which who whom why if then than so not no but about into over under after before during while there here ' +
-    'have has had will just also very more most some any each other such only own same too now s t don').split(' '));
+    'have has had will just also very more most some any each other such only own same too now time s t don').split(' '));
   function stem(w) {
     if (w.length > 4) {
       if (w.endsWith('ies')) w = w.slice(0, -3) + 'y';
@@ -102,7 +102,7 @@
     'find-water': ['find water', 'finding water', 'sources of water', 'dehydration', 'thirsty'],
     'boiling-water': ['boiling water', 'boil water', 'how long to boil', 'purify water', 'purifying water', 'clean water', 'safe water', 'treat water', 'make water safe', 'water purification'],
     'filters': ['water filter', 'water filters', 'filter water', 'filter'],
-    'chemical-sunlight': ['bleach', 'purification tablets', 'iodine', 'sodis', 'solar disinfection', 'chlorine', 'disinfect water'],
+    'chemical-sunlight': ['bleach water', 'bleach to water', 'bleach for water', 'purification tablets', 'water purification tablets', 'iodine tablets', 'iodine water', 'sodis', 'solar disinfection', 'chlorine water', 'disinfect water', 'disinfecting water'],
     'drying': ['drying food', 'dry meat', 'dry fish', 'jerky', 'food drying'],
     'smoking': ['smoking food', 'smoke meat', 'smoke fish', 'smoker'],
     'salting-caching': ['salting', 'salt meat', 'cache food', 'caching', 'bear hang', 'rendered fat']
@@ -111,28 +111,28 @@
   /* Extra words that point to a guide. Keep single-word entries specific:
      everyday words such as water, fire, fit, back or poison cause wrong matches. */
   const PROTO_ALIASES = {
-    'cpr-adult': ['resuscitation', 'chest compressions', 'compressions', 'passed out', 'no breathing', 'stopped breathing', 'cpr'],
+    'cpr-adult': ['resuscitation', 'chest compressions', 'compressions', 'passed out', 'no breathing', 'stopped breathing', "isn't breathing", 'isnt breathing', 'cpr'],
     'cpr-child-infant': ['baby cpr', 'infant cpr', 'child cpr', 'cpr baby', 'cpr infant', 'cpr child', 'baby not breathing', 'infant not breathing', 'child not breathing'],
     'choking-adult-child': ['choke', 'choked', 'choking', 'food stuck', 'airway'],
-    'choking-infant': ['baby choking', 'choking baby', 'infant choking', 'choking infant', 'baby choke', 'infant choke'],
-    'bleeding': ['bleed', 'bleeding', 'blood', 'cut', 'wound', 'hemorrhage'],
-    'shock': ['shock', 'clammy'],
+    'choking-infant': ['baby choking', 'choking baby', 'infant choking', 'choking infant', 'baby choke', 'infant choke', "baby can't breathe", 'baby cant breathe', 'baby turning blue', "infant can't breathe"],
+    'bleeding': ['bleed', 'bleeding', 'cut', 'wound', 'hemorrhage'],
+    'shock': ['shock', 'clammy', 'fainted', 'fainting', 'faint', 'passed out'],
     'anaphylaxis': ['allergy', 'allergic', 'epipen', 'epinephrine', 'hives', 'throat closing', 'sting'],
     'heart-attack': ['chest pain', 'chest tightness', 'crushing chest'],
     'stroke': ['drooping face', 'face drooping', 'slurred speech', 'slurred', 'one side weak', 'arm weakness'],
-    'seizure': ['convulsion', 'shaking', 'epilepsy', 'seizing'],
-    'burns': ['scald', 'scalded', 'burnt', 'burning'],
+    'seizure': ['convulsion', 'epilepsy', 'seizing'],
+    'burns': ['scald', 'scalded', 'burnt', 'sunburn', 'sunburnt'],
     'fractures': ['broken', 'bone', 'dislocation', 'dislocated'],
     'sprains': ['twist', 'twisted', 'ankle', 'strain'],
     'nosebleed': ['bloody nose'],
     'eye-injury': [],
-    'head-spine': ['concussion', 'spine', 'neck', 'helmet'],
-    'hypothermia': ['shivering', 'freezing'],
+    'head-spine': ['concussion', 'spine', 'helmet'],
+    'hypothermia': ['shivering', 'freezing', 'cold and shaking', 'shaking and cold', 'shaking from cold', 'cold and shivering', 'shivering and cold'],
     'frostbite': ['numb fingers', 'numb toes', 'frostnip'],
     'heat-illness': ['overheated', 'sunstroke', 'heat exhaustion'],
     'drowning': ['drown', 'drowned', 'submerged', 'water rescue'],
     'snakebite': ['snake', 'venom', 'viper'],
-    'poisoning': ['poison', 'poisoned', 'bleach', 'drank bleach', 'carbon monoxide', 'monoxide', 'fumes', 'smoke inhalation'],
+    'poisoning': ['poison', 'poisoned', 'bleach', 'drank bleach', 'swallowed a battery', 'swallowed battery', 'button battery', 'carbon monoxide', 'monoxide', 'fumes', 'smoke inhalation'],
     'opioid-overdose': ['opioid', 'fentanyl', 'heroin', 'naloxone', 'narcan', 'overdosed'],
     'low-blood-sugar': ['diabetes', 'diabetic', 'hypoglycemia', 'low blood sugar'],
     'altitude-illness': ['altitude', 'hace', 'hape', 'soroche', 'mountain sickness']
@@ -341,6 +341,12 @@
     const qToks = new Set(tokenize(qLower));
     let best = null;
     A.protocols().protocols.forEach((p) => {
+      /* "Electric shock" is an electrical injury, not circulatory shock. */
+      if (p.id === 'shock' && /\belectric(?:al)?\s+shock\b|\belectrocut/.test(qLower)) return;
+      /* A burnt or injured eye belongs to the eye guide, not the skin burns guide. */
+      if (p.id === 'burns' && /\beyes?\b/.test(qLower)) return;
+      /* A nose bleed belongs to the nosebleed guide, not the severe bleeding guide. */
+      if (p.id === 'bleeding' && /\bnose\b/.test(qLower) && !/\bheavy\b|\bgush/.test(qLower)) return;
       let score = 0;
       const phrases = (p.match || []).map((m) => ({ phrase: m, weight: 2.4 }));
       (PROTO_ALIASES[p.id] || []).forEach((m) => phrases.push({ phrase: m, weight: 1 }));
@@ -352,8 +358,19 @@
         const pToks = tokenize(phrase);
         if (!pToks.length) return;
         if (!pToks.every((t) => qToks.has(t))) return;
+        const exact = phraseIn(qLower, phrase);
+        /* Stemming must not turn a phrase into a single generic word ("in the
+           water" -> water, "burning" -> burn). When the phrase is not an exact
+           substring, every real word of the phrase must still be in the
+           question (raw, unstemmed). "something in my eye" passes for
+           "something in eye"; "water from a stream" fails for "in the water". */
+        if (!exact) {
+          const rawP = rawTokens(phrase).filter((t) => t.length > 1);
+          const rawQ = rawTokens(qLower);
+          if (rawP.length < 2 || !rawP.every((w) => rawQ.indexOf(w) >= 0)) return;
+        }
         let sc = weight * (1 + pToks.length);
-        if (phraseIn(qLower, phrase)) sc += weight * 1.6;
+        if (exact) sc += weight * 1.6;
         score += sc;
       });
       if (score > 0 && (!best || score > best.score)) best = { p, score };
@@ -623,6 +640,7 @@
           '</form>' +
         '</section>' +
         '<aside class="ai-side">' +
+          '<h2 class="sr-only">Helper help</h2>' +
           '<section class="ai-side-block panel"><h3>' + icon('info') + ' How this helper works</h3>' +
             '<p>It is a local search engine, not a chatbot. It splits your question into key words, searches an index built from the library on this device, and shows the stored steps and passages that match best.</p>' +
             '<p>It cannot make up new advice. If your words do not match anything, it says so. It also links first aid guides when your question sounds like an emergency.</p>' +

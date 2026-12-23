@@ -299,10 +299,10 @@
 
       '<div class="section-head"><div><div class="eyebrow muted">Built for the field</div><h2>How this build stays offline</h2></div></div>' +
       '<div class="info-strip">' +
-        '<div class="info-cell">' + icon('shieldcheck') + '<div><h4>No network calls</h4><p>Fonts, scripts, map data and articles are local files. The app does not fetch anything from the internet.</p></div></div>' +
-        '<div class="info-cell">' + icon('download') + '<div><h4>USB ready</h4><p>Copy the whole <span class="mono">aegis</span> folder to a USB drive and open <span class="mono">index.html</span>. No install or server is needed.</p></div></div>' +
-        '<div class="info-cell">' + icon('ai') + '<div><h4>Helper, not a chatbot</h4><p>The helper finds and ranks text from the local library. It does not generate new advice or contact an AI service.</p></div></div>' +
-        '<div class="info-cell">' + icon('radio') + '<div><h4>Radio is a reference</h4><p>A browser cannot tune an antenna. This build gives you the frequency bank, call scripts, Morse tool and log. Pair it with a battery radio.</p></div></div>' +
+        '<div class="info-cell">' + icon('shieldcheck') + '<div><h3>No network calls</h3><p>Fonts, scripts, map data and articles are local files. The app does not fetch anything from the internet.</p></div></div>' +
+        '<div class="info-cell">' + icon('download') + '<div><h3>USB ready</h3><p>Copy the whole <span class="mono">aegis</span> folder to a USB drive and open <span class="mono">index.html</span>. No install or server is needed.</p></div></div>' +
+        '<div class="info-cell">' + icon('ai') + '<div><h3>Helper, not a chatbot</h3><p>The helper finds and ranks text from the local library. It does not generate new advice or contact an AI service.</p></div></div>' +
+        '<div class="info-cell">' + icon('radio') + '<div><h3>Radio is a reference</h3><p>A browser cannot tune an antenna. This build gives you the frequency bank, call scripts, Morse tool and log. Pair it with a battery radio.</p></div></div>' +
       '</div>' +
     '</div>';
   };

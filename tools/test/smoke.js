@@ -1,14 +1,17 @@
 /* Project AEGIS - browser smoke test (Playwright, local Chromium).
  * Usage: node tools/test/smoke.js [baseUrl]
  * Tests every module over HTTP and over file://, captures screenshots and console errors. */
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+const ENGINES = (process.env.ENGINES || 'chromium,firefox').split(',').map((s) => s.trim()).filter(Boolean);
 const path = require('path');
 const fs = require('fs');
 
-const BASE = process.argv[2] || 'http://127.0.0.1:3000/';
+let BASE = process.argv[2] || 'http://127.0.0.1:3000/';
+if (/\.html?$/i.test(BASE)) BASE = BASE.replace(/[^/]+$/, '');
 const FILE_URL = 'file://' + path.resolve(__dirname, '../../aegis/index.html');
 const SHOTS = path.resolve(__dirname, '../../shots');
 fs.mkdirSync(SHOTS, { recursive: true });
+let shotDir = SHOTS;
 
 const results = [];
 const errors = [];
@@ -20,11 +23,14 @@ function check(name, cond, detail) {
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail !== undefined && detail !== '' ? '  -> ' + detail : ''));
 }
 async function shot(page, name, fullPage) {
-  await page.screenshot({ path: path.join(SHOTS, name), fullPage: !!fullPage });
+  await page.screenshot({ path: path.join(shotDir, name), fullPage: !!fullPage });
 }
 
-(async () => {
-  const browser = await chromium.launch();
+async function runEngine(engineName) {
+  console.log('\n===== ENGINE: ' + engineName + ' =====');
+  shotDir = path.join(SHOTS, engineName);
+  fs.mkdirSync(shotDir, { recursive: true });
+  const browser = await playwright[engineName].launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   const page = await context.newPage();
@@ -466,8 +472,24 @@ async function shot(page, name, fullPage) {
   await mctx.close();
 
   await browser.close();
-  console.log('\n==== SUMMARY ====');
-  console.log('Checks: ' + results.length + '  Passed: ' + (results.length - failed) + '  Failed: ' + failed);
-  if (failed) console.log('FAILED:\n' + results.filter((r) => !r.ok).map((r) => ' - ' + r.name + ' :: ' + r.detail).join('\n'));
-  process.exit(failed ? 1 : 0);
-})().catch((err) => { console.error('TEST CRASH:', err && err.message ? err.message.slice(0, 800) : err); process.exit(2); });
+}
+
+(async () => {
+  let totalFailed = 0;
+  let crashes = 0;
+  for (const engineName of ENGINES) {
+    results.length = 0; errors.length = 0; failed = 0;
+    try { await runEngine(engineName); }
+    catch (err) {
+      crashes += 1;
+      console.error('TEST CRASH [' + engineName + ']:', err && err.message ? err.message.slice(0, 800) : err);
+    }
+    console.log('==== SUMMARY ' + engineName + ' ====');
+    console.log('Checks: ' + results.length + '  Passed: ' + (results.length - failed) + '  Failed: ' + failed);
+    if (failed) console.log('FAILED [' + engineName + ']:\n' + results.filter((r) => !r.ok).map((r) => ' - ' + r.name + ' :: ' + r.detail).join('\n'));
+    totalFailed += failed;
+  }
+  console.log('\n==== ALL ENGINES ====');
+  console.log('Engines: ' + ENGINES.join(', ') + '  Total failed: ' + totalFailed + '  Crashes: ' + crashes);
+  process.exit(totalFailed || crashes ? 1 : 0);
+})();

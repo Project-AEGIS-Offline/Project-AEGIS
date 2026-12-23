@@ -24,31 +24,8 @@ The SHA256 must match the value above.
 
 ## What a clone of this repository gets
 
-The GitHub app tool limits each file it can send (about 70 KB and more fail). So this repository is **not** a complete copy of the app. A clone does not run as it is.
+The repository now holds the full app. All 28 files in `aegis/` are the round 3 build and match `dist/AEGIS-offline-v1.0.zip` byte for byte (SHA256 `c325c41149ddcfff16d0bfeec29bbaa9dd96811b209a9313772a2791d0e1872a`). A clone runs as it is: open `aegis/index.html` in a browser.
 
-### In this repository
+`tools/` also has the full scripts from that build: `fetch_maps.py`, `fetch_wikipedia.py`, `register_tiles.py`, `verify_offline.py`, `tools/test/audit.js`, `tools/test/smoke.js` and `tools/test/pdf_check.py`.
 
-- Root: `README.md`, `DOWNLOAD.md`, `.gitignore`
-- `aegis/`: `README.md`, `index.html`, `favicon.svg`, `START-AEGIS.bat`, `start-aegis.sh`, `start-aegis.command`
-- `aegis/assets/js/`: `core.js`, `food.js`, `wiki.js` (current), plus **older copies** of `app.js`, `assistant.js`, `maps.js`, `radio.js`
-- `aegis/data/`: `radio.js`, `maps/tiles.js`
-- `aegis/vendor/leaflet/`: `LICENSE`, `leaflet.css`, `images/*.png`
-- `tools/`: `fetch_maps.py`, `register_tiles.py`, `verify_offline.py`, plus an **older copy** of `fetch_wikipedia.py`
-- `tools/test/`: `ai-probe.js`, `package.json`, `package-lock.json`, `pdf_check.py` (current), plus an **older copy** of `smoke.js`
-
-"Older copy" means the file is in the repository, but it does not have the round 2 and round 3 fixes. The zip has the current version of every file.
-
-### Only in the zip (not in this repository)
-
-| File | Size (bytes) |
-|---|---:|
-| `aegis/assets/css/aegis.css` | 74,733 |
-| `aegis/data/protocols.js` | 69,750 |
-| `aegis/data/food.js` | 69,576 |
-| `aegis/vendor/leaflet/leaflet.js` | 147,552 |
-| `aegis/data/maps/world.js` | 328,811 |
-| `aegis/data/wiki.js` | 3,788,508 |
-| `tools/test/audit.js` | 51,485 |
-| `dist/AEGIS-offline-v1.0.zip` | 1,646,963 |
-
-`aegis/index.html` loads `aegis.css`, `data/protocols.js`, `data/food.js`, `data/wiki.js`, `leaflet.js` and `maps/world.js`. Without them the app page does not work. Download the zip for the full app.
+The live ISO (`dist/AEGIS-live-v1.0.iso`, 444,088,320 bytes) is **not** in the repository: it is over the GitHub 100 MB file limit. Get it from the AnonDrop link in `USB.md` and check its SHA256.
