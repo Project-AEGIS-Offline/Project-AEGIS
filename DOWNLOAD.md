@@ -5,14 +5,14 @@
 ## Download
 
 - Bootable live USB image (ISO): see [USB.md](USB.md) for the link, SHA256 and writing instructions.
-- Full offline package: [AEGIS-offline-v1.0.zip](https://anondrop.net/hfzf5a4litzdg43ucwwa)
-- Size: 1,646,963 bytes
-- Version: v1.0 (round 3 audit build)
-- SHA256: `c325c41149ddcfff16d0bfeec29bbaa9dd96811b209a9313772a2791d0e1872a`
+- Full offline package: [AEGIS-offline-v1.0.zip](https://anondrop.net/au4jaew6s47powuhyq6q)
+- Size: 1,641,851 bytes
+- Version: v1.0 (current build)
+- SHA256: `aafce7c4d3eda2787a3cdaadfe639b93c7b8fe9f24f1043c9eede90314fd37ba`
 
 The link opens an AnonDrop download page. Click the download button on that page. AnonDrop then asks one more click: **"I understand, download anyway"** before the file downloads.
 
-This round the zip was fetched back through that page with a browser. The saved bytes are identical to the local zip and have the SHA256 shown above.
+The uploaded zip was fetched back through that page. The saved bytes match the local zip byte for byte and have the SHA256 shown above.
 
 Check the file after download:
 
@@ -24,7 +24,7 @@ The SHA256 must match the value above.
 
 ## What a clone of this repository gets
 
-The repository now holds the full app. All 28 files in `aegis/` are the round 3 build and match `dist/AEGIS-offline-v1.0.zip` byte for byte (SHA256 `c325c41149ddcfff16d0bfeec29bbaa9dd96811b209a9313772a2791d0e1872a`). A clone runs as it is: open `aegis/index.html` in a browser.
+The repository now holds the full app. All 28 files in `aegis/` are the current build and match `dist/AEGIS-offline-v1.0.zip` byte for byte (SHA256 `aafce7c4d3eda2787a3cdaadfe639b93c7b8fe9f24f1043c9eede90314fd37ba`). A clone runs as it is: open `aegis/index.html` in a browser.
 
 `tools/` also has the full scripts from that build: `fetch_maps.py`, `fetch_wikipedia.py`, `register_tiles.py`, `verify_offline.py`, `tools/test/audit.js`, `tools/test/smoke.js` and `tools/test/pdf_check.py`.
 
