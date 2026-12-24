@@ -80,10 +80,16 @@ def main():
                     fc = compact(f)
                     if fc and lc == fc and f not in forb:
                         forb.append(f)
+        combined = compact(''.join(pages))
+        missing_text = [t for t in job.get('expectedText', []) if compact(t) and compact(t) not in combined]
+        exact_ok = None
+        if 'exactPages' in job:
+            exact_ok = len(pages) == job['exactPages']
         out.append({
             'name': job['name'], 'file': job['file'], 'pages': len(pages),
             'missingHeadings': missing[:5], 'orphanHeadings': orphans[:5],
-            'splitSteps': split[:5], 'forbidden': forb
+            'splitSteps': split[:5], 'forbidden': forb,
+            'exactPagesOk': exact_ok, 'missingText': missing_text[:5]
         })
     json.dump(out, sys.stdout)
 

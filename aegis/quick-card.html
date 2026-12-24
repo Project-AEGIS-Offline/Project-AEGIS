@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AEGIS quick-reference card</title>
+  <link rel="stylesheet" href="assets/css/aegis.css">
+  <style>
+    @page { margin: 14mm 12mm; }
+    html, body.qc-body { margin: 0; padding: 0; background: #fff; color: #111; }
+    body.qc-body { font-family: var(--sans, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif); font-size: 10.5pt; line-height: 1.35; }
+    .qc-toolbar { max-width: 210mm; margin: 14px auto 0; padding: 0 10mm; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .qc-toolbar a, .qc-toolbar button { display: inline-block; padding: 8px 14px; border: 1px solid #333; border-radius: 4px; background: #fff; color: #111; font: inherit; font-size: 10pt; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .qc-toolbar a:hover, .qc-toolbar button:hover { background: #111; color: #fff; }
+    .qc-toolbar a:focus-visible, .qc-toolbar button:focus-visible { outline: 3px solid #111; outline-offset: 2px; }
+    .qc-page { box-sizing: border-box; max-width: 210mm; margin: 12px auto 24px; padding: 10mm; background: #fff; color: #111; border: 1px solid #b5b5b5; }
+    .qc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6mm; flex-wrap: wrap; border-bottom: 2px solid #111; padding-bottom: 3mm; margin-bottom: 3mm; }
+    .qc-head h1 { margin: 0; font-size: 19pt; line-height: 1.08; letter-spacing: 0; color: #000; }
+    .qc-head p { margin: 0; font-size: 8.5pt; font-weight: 600; color: #111; text-align: right; }
+    .qc-page h2 { margin: 0 0 1.4mm; padding-bottom: .8mm; border-bottom: 1.2px solid #111; font-size: 10pt; line-height: 1.15; letter-spacing: .02em; text-transform: uppercase; color: #000; }
+    .qc-block { margin-top: 3.4mm; }
+    .qc-block:first-of-type { margin-top: 0; }
+    .qc-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.6pt; line-height: 1.22; }
+    .qc-table th, .qc-table td { padding: 0.8mm 1.4mm; border-bottom: 0.6px solid #999; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+    .qc-table thead th { border-bottom: 1.2px solid #111; font-size: 7.4pt; letter-spacing: .05em; text-transform: uppercase; color: #000; }
+    .qc-table tbody th { font-weight: 700; color: #000; }
+    .qc-table tbody td { color: #111; }
+    .qc-table tbody tr:last-child th, .qc-table tbody tr:last-child td { border-bottom: 1px solid #444; }
+    .qc-mid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 6mm; align-items: start; margin-top: 3.4mm; }
+    .qc-mid .qc-block { margin-top: 0; }
+    .qc-steps, .qc-field { list-style: none; margin: 0; padding: 0; }
+    .qc-steps li { margin: 0 0 1.1mm; padding: 0 0 1.1mm; border-bottom: 0.5px solid #bbb; font-size: 8.6pt; line-height: 1.25; overflow-wrap: break-word; }
+    .qc-steps li:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+    .qc-proto { font-weight: 700; color: #000; }
+    .qc-action, .qc-sep { color: #111; }
+    .qc-field li { margin: 0 0 1.8mm; font-size: 8.6pt; line-height: 1.3; overflow-wrap: break-word; }
+    .qc-field li:last-child { margin-bottom: 0; }
+    .qc-label { font-weight: 700; color: #000; }
+    .qc-radio-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6mm; }
+    .qc-radio-list li { padding: 0.9mm 0; border-bottom: 0.5px solid #bbb; font-size: 8.1pt; line-height: 1.22; overflow-wrap: break-word; }
+    .qc-radio-list li[data-service="weather"] { grid-column: 1 / -1; border-bottom: 1px solid #444; }
+    .qc-freqs { font-family: var(--mono, "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace); font-weight: 700; color: #000; }
+    .qc-radio-name { font-weight: 700; color: #000; }
+    .qc-use { color: #111; }
+    .qc-morse { margin: 2.2mm 0 0; padding-top: 1.4mm; border-top: 1px solid #444; font-size: 9pt; line-height: 1.25; color: #111; }
+    .qc-morse strong { color: #000; }
+    .qc-morse-code { font-family: var(--mono, "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace); font-weight: 700; font-size: 10pt; letter-spacing: .06em; color: #000; }
+    .qc-footer { margin: 3.4mm 0 0; padding-top: 1.6mm; border-top: 1.5px solid #111; font-size: 8.6pt; font-weight: 600; color: #000; }
+    @media print {
+      html, body.qc-body { background: #fff !important; color: #111 !important; }
+      .qc-toolbar, .no-print { display: none !important; }
+      .qc-page { max-width: none; width: auto; margin: 0; padding: 1mm 0 0; border: 0; box-shadow: none; }
+      body.qc-body { font-size: 9pt; line-height: 1.25; }
+      .qc-head { padding-bottom: 2mm; margin-bottom: 2.4mm; }
+      .qc-head h1 { font-size: 18pt; }
+      .qc-head p { font-size: 8pt; }
+      .qc-page h2 { font-size: 9.5pt; margin-bottom: 1.1mm; }
+      .qc-block { margin-top: 2.8mm; }
+      .qc-block:first-of-type { margin-top: 0; }
+      .qc-table { font-size: 8.7pt; }
+      .qc-table th, .qc-table td { padding: 0.7mm 1.2mm; }
+      .qc-table thead th { font-size: 7.3pt; }
+      .qc-mid { gap: 5mm; margin-top: 2.8mm; }
+      .qc-steps li { font-size: 8.7pt; margin-bottom: .9mm; padding-bottom: .9mm; }
+      .qc-field li { font-size: 8.7pt; margin-bottom: 1.4mm; }
+      .qc-radio-list li { font-size: 8.1pt; padding: .7mm 0; }
+      .qc-morse { margin-top: 1.8mm; padding-top: 1.2mm; font-size: 8.8pt; }
+      .qc-morse-code { font-size: 9.8pt; }
+      .qc-footer { margin-top: 2.8mm; padding-top: 1.3mm; font-size: 8.6pt; }
+      h1, h2 { break-after: avoid; page-break-after: avoid; }
+      .qc-head, .qc-block, .qc-mid, .qc-morse, .qc-footer { break-inside: avoid; page-break-inside: avoid; }
+      .qc-table tr, .qc-steps li, .qc-field li, .qc-radio-list li { break-inside: avoid; page-break-inside: avoid; }
+      p, li { orphans: 2; widows: 2; }
+    }
+    @media screen and (max-width: 760px) {
+      .qc-page { margin: 8px; padding: 16px; }
+      .qc-toolbar { padding: 0 12px; margin-top: 10px; }
+      .qc-head { display: block; }
+      .qc-head p { text-align: left; margin-top: 4px; }
+      .qc-mid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      .qc-radio-list { grid-template-columns: minmax(0, 1fr); }
+      .qc-table { font-size: 8.4pt; }
+    }
+  </style>
+</head>
+<body class="qc-body">
+  <header class="qc-toolbar no-print">
+    <a href="index.html">Back to AEGIS</a>
+    <button type="button" onclick="window.print()">Print or save as PDF</button>
+  </header>
+  <main id="view" class="qc-page">
+    <header class="qc-head">
+      <h1>AEGIS Quick Reference Card</h1>
+      <p>Aid, Emergency Guides, &amp; Information System</p>
+    </header>
+
+    <section class="qc-block" aria-labelledby="qc-numbers-title">
+      <h2 id="qc-numbers-title">Emergency numbers</h2>
+      <table class="qc-table" id="qc-numbers">
+        <colgroup>
+          <col style="width: 27%">
+          <col style="width: 40%">
+          <col style="width: 33%">
+        </colgroup>
+        <thead>
+          <tr><th scope="col">Region</th><th scope="col">Emergency</th><th scope="col">Poison</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">United States</th><td>911</td><td>1-800-222-1222</td></tr>
+          <tr><th scope="row">Canada</th><td>911</td><td>Local poison centre</td></tr>
+          <tr><th scope="row">United Kingdom</th><td>999 or 112</td><td>NHS 111</td></tr>
+          <tr><th scope="row">European Union</th><td>112</td><td>Local poison centre</td></tr>
+          <tr><th scope="row">Australia</th><td>000</td><td>13 11 26</td></tr>
+          <tr><th scope="row">New Zealand</th><td>111</td><td>0800 764 766</td></tr>
+          <tr><th scope="row">Mexico</th><td>911</td><td>Local poison centre</td></tr>
+          <tr><th scope="row">Brazil</th><td>192 (ambulance), 193 (fire), 190 (police)</td><td>Local poison centre</td></tr>
+          <tr><th scope="row">India</th><td>112</td><td>Local poison centre</td></tr>
+          <tr><th scope="row">Japan</th><td>119 (fire, ambulance), 110 (police)</td><td>Local poison centre</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="qc-mid">
+      <section class="qc-block" aria-labelledby="qc-steps-title">
+        <h2 id="qc-steps-title">Critical first steps</h2>
+        <ul class="qc-steps" id="qc-steps">
+          <li data-protocol="cpr-adult"><span class="qc-proto">CPR &amp; AED</span><span class="qc-sep"> — </span><span class="qc-action">Check safety and response</span><span class="qc-sep"> · </span><span class="qc-action">Start chest compressions</span></li>
+          <li data-protocol="choking-adult-child"><span class="qc-proto">Choking (adult / child)</span><span class="qc-sep"> — </span><span class="qc-action">Ask: 'Are you choking?'</span><span class="qc-sep"> · </span><span class="qc-action">Give 5 back blows</span></li>
+          <li data-protocol="choking-infant"><span class="qc-proto">Choking (infant)</span><span class="qc-sep"> — </span><span class="qc-action">Give 5 back blows</span><span class="qc-sep"> · </span><span class="qc-action">Give 5 chest thrusts</span></li>
+          <li data-protocol="bleeding"><span class="qc-proto">Severe bleeding</span><span class="qc-sep"> — </span><span class="qc-action">Apply firm direct pressure</span><span class="qc-sep"> · </span><span class="qc-action">Use a tourniquet for life-threatening limb bleeding</span></li>
+          <li data-protocol="anaphylaxis"><span class="qc-proto">Anaphylaxis</span><span class="qc-sep"> — </span><span class="qc-action">Recognise it</span><span class="qc-sep"> · </span><span class="qc-action">Use the epinephrine autoinjector</span></li>
+          <li data-protocol="stroke"><span class="qc-proto">Stroke</span><span class="qc-sep"> — </span><span class="qc-action">Do the FAST check</span><span class="qc-sep"> · </span><span class="qc-action">Note the time</span></li>
+          <li data-protocol="opioid-overdose"><span class="qc-proto">Opioid overdose</span><span class="qc-sep"> — </span><span class="qc-action">Check for danger and try to wake them</span><span class="qc-sep"> · </span><span class="qc-action">Give naloxone</span></li>
+          <li data-protocol="heart-attack"><span class="qc-proto">Heart attack</span><span class="qc-sep"> — </span><span class="qc-action">Know the signs</span><span class="qc-sep"> · </span><span class="qc-action">Call emergency services at once</span></li>
+        </ul>
+      </section>
+
+      <section class="qc-block" aria-labelledby="qc-field-title">
+        <h2 id="qc-field-title">Water, fire &amp; shelter</h2>
+        <ul class="qc-field" id="qc-field">
+          <li data-field="water"><span class="qc-label">Water:</span> <span class="qc-text">Treat all wild water: boil, filter, disinfect with chemicals or use UV light. If in doubt, boil.</span></li>
+          <li data-field="fire"><span class="qc-label">Fire:</span> <span class="qc-text">Move the person away from the heat or flames. Smother flames with a blanket.</span></li>
+          <li data-field="shelter"><span class="qc-label">Shelter:</span> <span class="qc-text">Get the person out of wind, rain and snow into a dry shelter.</span></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="qc-block" aria-labelledby="qc-radio-title">
+      <h2 id="qc-radio-title">Radio frequencies &amp; Morse</h2>
+      <ul class="qc-radio-list" id="qc-radio-list">
+        <li data-service="weather"><span class="qc-freqs">WX1 162.550 · WX2 162.400 · WX3 162.475 · WX4 162.425 · WX5 162.450 · WX6 162.500 · WX7 162.525</span> <span class="qc-radio-name">NOAA Weather Radio (NWR) / Weatheradio</span> <span class="qc-use">Weather and all-hazard broadcasts</span></li>
+        <li data-service="frs" data-label="Ch 3"><span class="qc-freqs">462.6125</span> <span class="qc-radio-name">FRS (Family Radio Service) · Ch 3</span> <span class="qc-use">Widely used informal emergency and calling channel</span></li>
+        <li data-service="gmrs" data-label="Ch 20"><span class="qc-freqs">462.6750</span> <span class="qc-radio-name">GMRS (General Mobile Radio Service) · Ch 20</span> <span class="qc-use">Common emergency / travel channel; 141.3 Hz tone is often used</span></li>
+        <li data-service="cb" data-label="Ch 9"><span class="qc-freqs">27.065</span> <span class="qc-radio-name">CB Radio (27 MHz) · Ch 9</span> <span class="qc-use">Emergency and traveler help (US official; widely monitored in Europe)</span></li>
+        <li data-service="cb" data-label="Ch 19"><span class="qc-freqs">27.185</span> <span class="qc-radio-name">CB Radio (27 MHz) · Ch 19</span> <span class="qc-use">Highway and trucker channel (US)</span></li>
+        <li data-service="uhfcb" data-label="Ch 5"><span class="qc-freqs">476.5250</span> <span class="qc-radio-name">UHF CB (Australia, New Zealand) · Ch 5</span> <span class="qc-use">Emergency (simplex and repeater output) · Australia and New Zealand</span></li>
+        <li data-service="uhfcb" data-label="Ch 35"><span class="qc-freqs">477.2750</span> <span class="qc-radio-name">UHF CB (Australia, New Zealand) · Ch 35</span> <span class="qc-use">Emergency repeater input (Australia)</span></li>
+        <li data-service="marine" data-label="Ch 16"><span class="qc-freqs">156.800</span> <span class="qc-radio-name">Marine VHF · Ch 16</span> <span class="qc-use">Distress, safety and calling · international</span></li>
+        <li data-service="marine" data-label="Ch 70"><span class="qc-freqs">156.525</span> <span class="qc-radio-name">Marine VHF · Ch 70</span> <span class="qc-use">DSC digital distress alert only · no voice</span></li>
+        <li data-service="aviation" data-label="Guard"><span class="qc-freqs">121.500</span> <span class="qc-radio-name">Aviation &amp; Distress Frequencies · Guard</span> <span class="qc-use">International aeronautical emergency (voice) · listen only unless in an aircraft emergency</span></li>
+        <li data-service="amateur" data-label="2 m call"><span class="qc-freqs">146.520</span> <span class="qc-radio-name">Amateur (Ham) Radio Calling Frequencies · 2 m call</span> <span class="qc-use">2-metre FM simplex calling (US / Canada)</span></li>
+        <li data-service="amateur" data-label="70 cm call"><span class="qc-freqs">446.000</span> <span class="qc-radio-name">Amateur (Ham) Radio Calling Frequencies · 70 cm call</span> <span class="qc-use">70-centimetre FM simplex calling (US / Canada)</span></li>
+      </ul>
+      <p class="qc-morse"><strong>SOS</strong> <span class="qc-morse-code">... --- ...</span> · <span class="qc-morse-note">Send it three times, pause, then listen.</span></p>
+    </section>
+
+    <p class="qc-footer" id="qc-footer">This card is a summary. The full guide is on the offline device.</p>
+  </main>
+</body>
+</html>

@@ -94,6 +94,7 @@ AEGIS is not affiliated with these organisations.
 ```
 aegis/
 ├── index.html
+├── quick-card.html        printable one-page summary
 ├── START-AEGIS.bat · start-aegis.sh · start-aegis.command
 ├── favicon.svg · README.md
 ├── assets/

@@ -1067,6 +1067,28 @@ async function landingSection(browser) {
   check('zoom-200 landing: no overflow, clipped content or off-screen controls; folder tree stays focusable', z.overflow <= 1 && z.clippedCount === 0 && z.offCount === 0 && z.navOff === 0 && z.navLinks > 0 && !!z.treeInfo && z.treeInfo.role === 'region' && z.treeInfo.tabindex === '0', JSON.stringify(z));
   await zctx.close();
 
+  const qlink = page.locator('#download .get-card-zip a[href="quick-card.html"]');
+  const qlinkCount = await qlink.count();
+  const qlinkText = qlinkCount ? (await qlink.first().innerText()).replace(/\s+/g, ' ').trim() : '';
+  check('landing download: printable card link is labelled plainly', qlinkCount === 1 && qlinkText.includes('Printable one-page card (PDF-ready)'), JSON.stringify({ count: qlinkCount, text: qlinkText }));
+  let qpageOk = false;
+  let qpageDetail = 'no link';
+  if (qlinkCount === 1) {
+    try {
+      const qurl = new URL(await qlink.first().getAttribute('href'), LANDING_URL).href;
+      const qp = await ctx.newPage();
+      const qerr = [];
+      qp.on('pageerror', (e) => qerr.push(e.message));
+      const qres = await qp.goto(qurl, { waitUntil: 'load', timeout: 30000 });
+      await qp.waitForSelector('#view.qc-page', { timeout: 15000 });
+      const qd = await qp.evaluate(readCard);
+      qpageOk = !!qres && qres.ok() && qerr.length === 0 && qd.rows.length === 10 && qd.steps.length >= 6 && qd.steps.length <= 8 && qd.footer === 'This card is a summary. The full guide is on the offline device.';
+      qpageDetail = JSON.stringify({ url: qurl, status: qres ? qres.status() : 0, rows: qd.rows.length, steps: qd.steps.length, errs: qerr });
+      await qp.close();
+    } catch (err) { qpageOk = false; qpageDetail = String(err && err.message ? err.message : err).slice(0, 220); }
+  }
+  check('landing download: printable card link opens the card', qpageOk, qpageDetail);
+
   check('landing: no page errors', perr.length === 0, perr.slice(0, 2).join(' || '));
   await ctx.close();
 }
@@ -1109,7 +1131,7 @@ function printAudit(limit) {
     overflow: Math.round(document.documentElement.scrollWidth - window.innerWidth),
     bad: bad.slice(0, 6), badCount: bad.length, wide: wide.slice(0, 5),
     bodyBg: getComputedStyle(document.body).backgroundColor, bodyColor: getComputedStyle(document.body).color,
-    hidden: { topbar: hidden('.topbar'), sidebar: hidden('.sidebar'), footer: hidden('.site-footer'), skipLink: hidden('.skip-link'), readerTools: hidden('.reader-top'), toc: hidden('.reader-toc'), prevNext: hidden('.prev-next'), relatedEnd: hidden('.reader-end') }
+    hidden: { toolbar: hidden('.qc-toolbar'), topbar: hidden('.topbar'), sidebar: hidden('.sidebar'), footer: hidden('.site-footer'), skipLink: hidden('.skip-link'), readerTools: hidden('.reader-top'), toc: hidden('.reader-toc'), prevNext: hidden('.prev-next'), relatedEnd: hidden('.reader-end') }
   };
 }
 
@@ -1123,7 +1145,12 @@ function printMeta() {
     const hEl = s.querySelector('h3, h2, h4');
     return { h: clean(hEl ? hEl.textContent : ''), tail: clean(s.textContent).slice(-50) };
   });
-  return { headings, steps };
+  let text = [];
+  if (document.querySelector('#view.qc-page')) {
+    const tw = document.createTreeWalker(document.getElementById('view'), NodeFilter.SHOW_TEXT);
+    while (tw.nextNode()) { const t = clean(tw.currentNode.nodeValue); if (t) text.push(t); }
+  }
+  return { headings, steps, text };
 }
 
 /* ---- Real Firefox print to PDF through WebDriver BiDi ----
@@ -1244,7 +1271,7 @@ async function firefoxPrintDocs(docs, formats, outDir) {
           const errs = [];
           for (const fmt of formats) {
             for (const doc of docs) {
-              await send('browsingContext.navigate', { context, url: BASE + doc.hash, wait: 'complete' });
+              await send('browsingContext.navigate', { context, url: BASE + (doc.url || doc.hash), wait: 'complete' });
               const js = 'new Promise(function(r){var t0=Date.now();var iv=setInterval(function(){if(document.querySelector(' + JSON.stringify(doc.sel) + ')||Date.now()-t0>12000){clearInterval(iv);setTimeout(function(){r(true);},400);}},100);})';
               await send('script.evaluate', { expression: js, target: { context }, awaitPromise: true });
               const pr = await send('browsingContext.print', { context, background: true, margin: { top: 1.4, bottom: 1.4, left: 1.2, right: 1.2 }, orientation: 'portrait', page: { width: fmt.wcm, height: fmt.hcm }, shrinkToFit: false });
@@ -1270,7 +1297,8 @@ async function printSection(browser, engineName) {
   const DOCS = [
     { hash: '#/wiki/choking', sel: '#article-body h2', name: 'article', minPages: 3 },
     { hash: '#/emergency/cpr-adult', sel: '.steps .step', name: 'guide', minPages: 1 },
-    { hash: '#/food/poison-hemlock', sel: '.food-section', name: 'food-entry', minPages: 1 }
+    { hash: '#/food/poison-hemlock', sel: '.food-section', name: 'food-entry', minPages: 1 },
+    { url: 'quick-card.html', sel: '#view.qc-page', name: 'quick-card', minPages: 1 }
   ];
   const FORMATS = [{ f: 'A4', w: 794, h: 1123, wcm: 21.0, hcm: 29.7 }, { f: 'Letter', w: 816, h: 1056, wcm: 21.59, hcm: 27.94 }];
   const pdfs = [];
@@ -1279,7 +1307,7 @@ async function printSection(browser, engineName) {
     const ctx = await browser.newContext({ viewport: { width: fmt.w, height: fmt.h } });
     const page = await ctx.newPage();
     for (const doc of DOCS) {
-      await page.goto(BASE + doc.hash, { waitUntil: 'load', timeout: 30000 });
+      await page.goto(BASE + (doc.url || doc.hash), { waitUntil: 'load', timeout: 30000 });
       await page.waitForSelector(doc.sel, { timeout: 15000 });
       await page.waitForTimeout(150);
       await page.emulateMedia({ media: 'print' });
@@ -1291,6 +1319,7 @@ async function printSection(browser, engineName) {
       check(tag + ': no low-contrast text (min 3:1)', diag.badCount === 0, diag.bad.join(' | '));
       check(tag + ': no content runs past the printable width', diag.wide.length === 0 && diag.overflow <= 1, 'overflow=' + diag.overflow + ' ' + diag.wide.join(' | '));
       check(tag + ': navigation chrome and skip link are hidden', diag.hidden.topbar && diag.hidden.sidebar && diag.hidden.footer && diag.hidden.skipLink && diag.hidden.readerTools && diag.hidden.toc && diag.hidden.prevNext && diag.hidden.relatedEnd, JSON.stringify(diag.hidden));
+      if (doc.name === 'quick-card') check(tag + ': screen toolbar is hidden in print', diag.hidden.toolbar, JSON.stringify(diag.hidden));
       if (engineName === 'chromium') {
         const pdf = await page.pdf({ format: fmt.f, printBackground: true, preferCSSPageSize: false });
         const file = path.join(OUT, doc.name + '-' + fmt.f + '.pdf');
@@ -1306,19 +1335,25 @@ async function printSection(browser, engineName) {
     if (ff.skipped) { skipped += 1; console.log('SKIP Firefox real PDF checks: ' + ff.skipped); }
     else if (ff.error) check('print firefox: real Firefox PDFs build', false, ff.error);
     else {
-      check('print firefox: real Firefox builds all 6 PDFs', ff.made.length === 6 && ff.errs.length === 0, ff.errs.join(' | ') || ('made=' + ff.made.length));
-      ff.made.forEach((m) => pdfs.push({ engine: 'firefox', doc: m.doc, fmt: m.fmt, file: m.file, bytes: m.bytes, minPages: (DOCS.find((d) => d.name === m.doc) || {}).minPages || 1, meta: metas[m.doc + '-' + m.fmt] || { headings: [], steps: [] } }));
+      const wantPdfs = DOCS.length * FORMATS.length;
+      check('print firefox: real Firefox builds all ' + wantPdfs + ' PDFs', ff.made.length === wantPdfs && ff.errs.length === 0, ff.errs.join(' | ') || ('made=' + ff.made.length));
+      ff.made.forEach((m) => pdfs.push({ engine: 'firefox', doc: m.doc, fmt: m.fmt, file: m.file, bytes: m.bytes, minPages: (DOCS.find((d) => d.name === m.doc) || {}).minPages || 1, meta: metas[m.doc + '-' + m.fmt] || { headings: [], steps: [], text: [] } }));
     }
   }
   if (!pdfs.length) return;
-  const jobs = pdfs.map((p) => ({ name: p.engine + ' ' + p.doc + ' ' + p.fmt, file: p.file, minPages: p.minPages, headings: p.meta.headings, steps: p.meta.steps, forbidden: ['Skip to content'] }));
+  const jobs = pdfs.map((p) => {
+    const job = { name: p.engine + ' ' + p.doc + ' ' + p.fmt, file: p.file, minPages: p.minPages, headings: p.meta.headings, steps: p.meta.steps, forbidden: ['Skip to content'] };
+    if (p.doc === 'quick-card') { job.exactPages = 1; job.expectedText = p.meta.text || []; }
+    return job;
+  });
   const jobFile = path.join(OUT, 'pdf-jobs-' + engineName + '.json');
   fs.writeFileSync(jobFile, JSON.stringify(jobs));
   const r = require('child_process').spawnSync('python3', [path.join(__dirname, 'pdf_check.py'), jobFile], { encoding: 'utf8', env: process.env });
   if (r.error || r.status === 2 || !r.stdout) {
     skipped += 1;
     console.log('SKIP PDF text/break checks on ' + engineName + ': Python 3 with pypdf is needed (pip install pypdf)');
-    pdfs.forEach((p) => { if (p.engine === 'chromium') { const buf = fs.readFileSync(p.file); const pages = (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length; check('print chromium ' + p.doc + ' ' + p.fmt + ': PDF builds with ' + p.minPages + '+ page(s)', buf.length > 15000 && pages >= p.minPages, 'pages=' + pages + ' bytes=' + buf.length); } });
+    pdfs.forEach((p) => { if (p.engine === 'chromium') { const buf = fs.readFileSync(p.file); const pages = (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length; check('print chromium ' + p.doc + ' ' + p.fmt + ': PDF builds with ' + p.minPages + '+ page(s)', buf.length > (p.doc === 'quick-card' ? 5000 : 15000) && pages >= p.minPages, 'pages=' + pages + ' bytes=' + buf.length); } });
+    pdfs.filter((p) => p.doc === 'quick-card').forEach((p) => { const buf = fs.readFileSync(p.file); const pages = (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length; check('print ' + p.engine + ' quick-card ' + p.fmt + ': exactly one page', pages === 1 && buf.length > 5000, 'pages=' + pages + ' bytes=' + buf.length); });
     return;
   }
   let out;
@@ -1326,11 +1361,15 @@ async function printSection(browser, engineName) {
   out.forEach((o, i) => {
     const p = pdfs[i];
     const tag = 'print ' + p.engine + ' ' + p.doc + ' ' + p.fmt;
-    check(tag + ': PDF builds with ' + p.minPages + '+ page(s)', p.bytes > 15000 && o.pages >= p.minPages, 'pages=' + o.pages + ' bytes=' + p.bytes);
+    check(tag + ': PDF builds with ' + p.minPages + '+ page(s)', p.bytes > (p.doc === 'quick-card' ? 5000 : 15000) && o.pages >= p.minPages, 'pages=' + o.pages + ' bytes=' + p.bytes);
     check(tag + ': skip link and hidden chrome are not printed', o.forbidden.length === 0, o.forbidden.join(','));
     check(tag + ': all headings are present in the PDF', o.missingHeadings.length === 0, o.missingHeadings.join(' | '));
     check(tag + ': no heading is left alone at a page bottom', o.orphanHeadings.length === 0, o.orphanHeadings.join(' | '));
     if (p.doc === 'guide') check(tag + ': every step stays on one page', o.splitSteps.length === 0, o.splitSteps.join(' | ') + ' (steps=' + p.meta.steps.length + ')');
+    if (p.doc === 'quick-card') {
+      check(tag + ': exactly one page', o.exactPagesOk === true && o.pages === 1, 'pages=' + o.pages);
+      check(tag + ': no clipped text (all card text is in the PDF)', (o.missingText || []).length === 0, (o.missingText || []).slice(0, 5).join(' | '));
+    }
   });
 }
 
@@ -1460,6 +1499,199 @@ async function helperSection(browser) {
   await ctx.close();
 }
 
+/* Section 3b: printable quick-reference card */
+function loadCardSources() {
+  const vm = require('vm');
+  const c = { window: {} };
+  vm.createContext(c);
+  for (const n of ['protocols', 'radio', 'food']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../aegis/data/' + n + '.js'), 'utf8'), c);
+  }
+  return { P: c.window.AEGIS_PROTOCOLS, R: c.window.AEGIS_RADIO, F: c.window.AEGIS_FOOD };
+}
+
+function readCard() {
+  const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const txt = (el) => clean(el ? el.textContent : '');
+  const rows = Array.from(document.querySelectorAll('#qc-numbers tbody tr')).map((tr) => {
+    const cells = Array.from(tr.querySelectorAll('th,td')).map(txt);
+    return { region: cells[0], emergency: cells[1], poison: cells[2] };
+  });
+  const steps = Array.from(document.querySelectorAll('#qc-steps li')).map((li) => ({
+    id: li.getAttribute('data-protocol') || '',
+    proto: txt(li.querySelector('.qc-proto')),
+    actions: Array.from(li.querySelectorAll('.qc-action')).map(txt)
+  }));
+  const radio = Array.from(document.querySelectorAll('#qc-radio-list li')).map((li) => ({
+    service: li.getAttribute('data-service') || '',
+    label: li.getAttribute('data-label') || '',
+    freqs: txt(li.querySelector('.qc-freqs')),
+    name: txt(li.querySelector('.qc-radio-name')),
+    use: txt(li.querySelector('.qc-use'))
+  }));
+  const field = {};
+  Array.from(document.querySelectorAll('#qc-field li')).forEach((li) => {
+    field[li.getAttribute('data-field') || ''] = { label: txt(li.querySelector('.qc-label')), text: txt(li.querySelector('.qc-text')) };
+  });
+  return {
+    title: txt(document.querySelector('.qc-head h1')),
+    subtitle: txt(document.querySelector('.qc-head p')),
+    footer: txt(document.querySelector('#qc-footer')),
+    sos: txt(document.querySelector('.qc-morse-code')),
+    morseNote: txt(document.querySelector('.qc-morse-note')),
+    rows, steps, radio, field
+  };
+}
+
+function cardLayoutAudit() {
+  const root = document.getElementById('view');
+  const toolbar = document.querySelector('.qc-toolbar');
+  const body = getComputedStyle(document.body);
+  const out = [];
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (tw.nextNode()) {
+    const t = (tw.currentNode.nodeValue || '').replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    const el = tw.currentNode.parentElement;
+    if (!el) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const range = document.createRange();
+    range.selectNodeContents(tw.currentNode);
+    for (const r of range.getClientRects()) {
+      if (r.width < 0.5 || r.height < 0.5) continue;
+      if (r.left < -0.5 || r.top < -0.5 || r.right > window.innerWidth + 0.5 || r.bottom > window.innerHeight + 0.5) {
+        out.push({ text: t.slice(0, 28), left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) });
+      }
+    }
+  }
+  const rootRect = root.getBoundingClientRect();
+  const clipped = [];
+  root.querySelectorAll('*').forEach((el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return;
+    if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+      if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) clipped.push(el.tagName.toLowerCase() + '.' + String(el.className || '').slice(0, 20));
+    }
+  });
+  return {
+    outCount: out.length, out: out.slice(0, 4), clipped: clipped.slice(0, 4),
+    pageBottom: Math.round(rootRect.bottom), pageHeight: Math.round(rootRect.height),
+    innerWidth: window.innerWidth, innerHeight: window.innerHeight,
+    scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight,
+    toolbarHidden: !toolbar || getComputedStyle(toolbar).display === 'none',
+    bodyBg: body.backgroundColor, bodyColor: body.color
+  };
+}
+
+async function quickCardSection(browser, engineName) {
+  const { P, R, F } = loadCardSources();
+  const radioSrc = fs.readFileSync(path.join(__dirname, '../../aegis/assets/js/radio.js'), 'utf8');
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  const resp = await page.goto(BASE + 'quick-card.html', { waitUntil: 'load', timeout: 30000 });
+  await page.waitForSelector('#view.qc-page', { timeout: 15000 });
+  check('quick-card: card loads without errors', !!resp && resp.ok() && errs.length === 0, (resp ? 'status=' + resp.status() : 'no response') + (errs.length ? ' errors=' + errs.slice(0, 2).join(' | ') : ''));
+  const card = await page.evaluate(readCard);
+
+  const expectedRows = P.numbers.map((n) => ({ region: n.region, emergency: n.emergency, poison: n.poison }));
+  const rowsOk = card.rows.length === expectedRows.length && card.rows.every((r, i) => r.region === expectedRows[i].region && r.emergency === expectedRows[i].emergency && r.poison === expectedRows[i].poison);
+  const badRows = card.rows.filter((r, i) => !expectedRows[i] || r.region !== expectedRows[i].region || r.emergency !== expectedRows[i].emergency || r.poison !== expectedRows[i].poison);
+  check('quick-card: emergency table matches source data (' + card.rows.length + '/' + expectedRows.length + ' regions)', rowsOk, JSON.stringify(badRows.slice(0, 3)));
+
+  const protoProblems = [];
+  if (card.steps.length < 6 || card.steps.length > 8) protoProblems.push('count=' + card.steps.length + ' (want 6 to 8)');
+  const seenSteps = new Set();
+  card.steps.forEach((s) => {
+    const p = P.protocols.find((x) => x.id === s.id);
+    if (!p) { protoProblems.push('unknown protocol ' + s.id); return; }
+    if (seenSteps.has(s.id)) protoProblems.push('duplicate protocol ' + s.id);
+    seenSteps.add(s.id);
+    if (s.proto !== p.short) protoProblems.push(s.id + ' name "' + s.proto + '" != "' + p.short + '"');
+    if (!s.actions.length) protoProblems.push(s.id + ' has no actions');
+    let last = -1;
+    s.actions.forEach((a) => {
+      const exact = p.steps.findIndex((st) => st.h.toLowerCase() === a.toLowerCase());
+      if (exact < 0) protoProblems.push(s.id + ' action not in protocol: "' + a + '"');
+      else if (exact <= last) protoProblems.push(s.id + ' action out of order: "' + a + '"');
+      else last = exact;
+    });
+  });
+  check('quick-card: ' + card.steps.length + ' critical first steps match protocol names and step text', protoProblems.length === 0, protoProblems.slice(0, 4).join(' | '));
+
+  const radioProblems = [];
+  const priority = [];
+  R.services.forEach((s) => s.channels.forEach((ch) => { if (ch.priority) priority.push({ s, ch }); }));
+  const weather = R.services.find((s) => s.id === 'weather');
+  if (card.radio.length !== priority.length + 1) radioProblems.push('rows=' + card.radio.length + ' want ' + (priority.length + 1));
+  const wRow = card.radio.find((r) => r.service === 'weather');
+  if (!wRow || !weather) radioProblems.push('missing weather row');
+  else {
+    if (wRow.name !== weather.name) radioProblems.push('weather name "' + wRow.name + '"');
+    const wantFreqs = weather.channels.map((ch) => ch.label + ' ' + ch.freq).join(' · ');
+    if (wRow.freqs !== wantFreqs) radioProblems.push('weather frequencies mismatch');
+    if (!weather.channels.some((ch) => ch.use === wRow.use)) radioProblems.push('weather use "' + wRow.use + '"');
+  }
+  priority.forEach(({ s, ch }) => {
+    const rowsFor = card.radio.filter((r) => r.service === s.id && r.label === ch.label);
+    if (rowsFor.length !== 1) { radioProblems.push(s.id + ' ' + ch.label + ': rows=' + rowsFor.length); return; }
+    const r = rowsFor[0];
+    if (r.freqs !== ch.freq) radioProblems.push(s.id + ' ' + ch.label + ': freq ' + r.freqs + ' != ' + ch.freq);
+    if (r.name !== s.name + ' · ' + ch.label) radioProblems.push(s.id + ' ' + ch.label + ': name "' + r.name + '"');
+    if (r.use !== ch.use) radioProblems.push(s.id + ' ' + ch.label + ': use "' + r.use + '"');
+  });
+  check('quick-card: radio frequencies match source data (' + card.radio.length + ' rows)', radioProblems.length === 0, radioProblems.slice(0, 4).join(' | '));
+
+  const fieldProblems = [];
+  const food = (id) => F.entries.find((e) => e.id === id);
+  const waterSrc = food('find-water').prepare[1];
+  const burns = P.protocols.find((p) => p.id === 'burns');
+  const hypo = P.protocols.find((p) => p.id === 'hypothermia');
+  const fireSrc = 'Move the person away from the heat or flames. Smother flames with a blanket.';
+  const shelterSrc = 'Get the person out of wind, rain and snow into a dry shelter.';
+  if (!card.field.water || card.field.water.text !== waterSrc) fieldProblems.push('water line != find-water.prepare[1]');
+  if (!card.field.fire || card.field.fire.text !== fireSrc || !burns.steps[0].d.includes(fireSrc)) fieldProblems.push('fire line != burns step 1');
+  if (!card.field.shelter || card.field.shelter.text !== shelterSrc || !hypo.steps[1].d.includes(shelterSrc)) fieldProblems.push('shelter line != hypothermia step 2');
+  check('quick-card: water, fire and shelter lines match food and protocol data', fieldProblems.length === 0, fieldProblems.join(' | '));
+
+  const morseBlock = (radioSrc.match(/const MORSE = \{([\s\S]*?)\};/) || ['', ''])[1];
+  const sDot = (morseBlock.match(/\bS:\s*'([^']+)'/) || [])[1];
+  const oDash = (morseBlock.match(/\bO:\s*'([^']+)'/) || [])[1];
+  const morseWant = [sDot, oDash, sDot].join(' ');
+  const footerWant = 'This card is a summary. The full guide is on the offline device.';
+  const textOk = !!sDot && !!oDash && card.sos === morseWant && card.morseNote === 'Send it three times, pause, then listen.' && radioSrc.includes(card.morseNote) && radioSrc.includes(card.sos);
+  check('quick-card: SOS pattern and Morse note match radio tool; footer line is exact', textOk && card.footer === footerWant, 'sos="' + card.sos + '" want="' + morseWant + '" footer="' + card.footer + '"');
+
+  await page.goto(BASE + '#/about', { waitUntil: 'load', timeout: 30000 });
+  await page.waitForSelector('.about-grid', { timeout: 15000 });
+  await page.waitForTimeout(120);
+  const about = await page.evaluate(() => {
+    const links = Array.from(document.querySelectorAll('.about-page a[href="quick-card.html"]'));
+    if (!links.length) return { count: 0 };
+    const a = links[0];
+    const r = a.getBoundingClientRect();
+    const cs = getComputedStyle(a);
+    return { count: links.length, text: a.textContent.replace(/\s+/g, ' ').trim(), visible: r.width > 1 && r.height > 1 && cs.display !== 'none' && cs.visibility !== 'hidden', href: a.getAttribute('href') };
+  });
+  check('quick-card: About screen links to the printable card', about.count >= 1 && about.visible && about.text === 'Printable one-page card (PDF-ready)' && about.href === 'quick-card.html', JSON.stringify(about));
+  await ctx.close();
+
+  for (const fmt of [{ f: 'A4', cw: 186, ch: 269 }, { f: 'Letter', cw: 191.9, ch: 251.4 }]) {
+    const w = Math.round(fmt.cw * 96 / 25.4), h = Math.round(fmt.ch * 96 / 25.4);
+    const pctx = await browser.newContext({ viewport: { width: w, height: h } });
+    const pp = await pctx.newPage();
+    await pp.goto(BASE + 'quick-card.html', { waitUntil: 'load', timeout: 30000 });
+    await pp.waitForSelector('#view.qc-page', { timeout: 15000 });
+    await pp.emulateMedia({ media: 'print' });
+    const lay = await pp.evaluate(cardLayoutAudit);
+    const fitOk = lay.outCount === 0 && lay.clipped.length === 0 && lay.pageBottom <= h + 1 && lay.scrollWidth <= w + 1 && lay.scrollHeight <= h + 1 && lay.toolbarHidden && lay.bodyBg === 'rgb(255, 255, 255)' && lay.bodyColor === 'rgb(17, 17, 17)';
+    check('quick-card print ' + engineName + ' ' + fmt.f + ': fits one page with no clipped text', fitOk, JSON.stringify({ viewport: w + 'x' + h, pageHeight: lay.pageHeight, pageBottom: lay.pageBottom, scroll: lay.scrollWidth + 'x' + lay.scrollHeight, textOut: lay.outCount, clipped: lay.clipped, toolbarHidden: lay.toolbarHidden, bg: lay.bodyBg, color: lay.bodyColor, out: lay.out }));
+    await pctx.close();
+  }
+}
+
 async function runEngine(engineName) {
   console.log('\n===== ENGINE: ' + engineName + ' =====');
   const browser = await playwright[engineName].launch();
@@ -1469,6 +1701,7 @@ async function runEngine(engineName) {
   if (LANDING_URL) await landingSection(browser);
   else { skipped += 1; console.log('SKIP landing checks: set LANDING_URL=http://127.0.0.1:3012/'); }
   await printSection(browser, engineName);
+  await quickCardSection(browser, engineName);
   await dataSection(browser);
   await helperSection(browser);
   await browser.close();

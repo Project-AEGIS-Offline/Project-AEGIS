@@ -484,6 +484,7 @@
         '<h1>About AEGIS</h1>' +
         '<p class="lead">AEGIS means <strong>Aid, Emergency Guides, &amp; Information System</strong>. It is built as an offline USB environment. This folder is the HTML test build: copy it to a drive, open <span class="mono">index.html</span>, and everything works without a network.</p>' +
       '</div>' +
+      '<p class="about-cta"><a class="btn btn-primary" href="quick-card.html">' + icon('download') + ' Printable one-page card (PDF-ready)</a></p>' +
       '<div class="about-grid">' +
         '<section class="about-card panel"><h2>' + icon('info') + ' What is inside</h2><dl class="kv">' +
           '<dt>Wikipedia</dt><dd>' + W.articles.length + ' articles · ' + A.fmtNum(words) + ' words · text only · medical topics first</dd>' +

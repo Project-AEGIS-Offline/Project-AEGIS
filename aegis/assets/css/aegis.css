@@ -831,6 +831,8 @@ mark { background: rgba(255, 178, 36, .32); color: inherit; border-radius: 3px; 
 .mayday-card .notes { margin-top: 10px; }
 
 /* ---------- About ---------- */
+.about-cta { margin: 0 0 16px; }
+.about-cta .btn { white-space: normal; text-align: left; }
 .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
 .about-card { padding: 20px 21px; }
 .about-card h2 { display: flex; align-items: center; gap: 9px; font-size: 1.06rem; margin-bottom: 10px; }
