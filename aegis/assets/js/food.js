@@ -92,8 +92,8 @@
 
   function listSection(title, items, cls, iconName) {
     if (!items || !items.length) return '';
-    return '<section class="food-section panel ' + cls + '"><h2>' + icon(iconName) + ' ' + esc(title) + '</h2><ul class="food-list">' +
-      items.map((t) => '<li>' + icon(iconName) + '<span>' + esc(t) + '</span></li>').join('') + '</ul></section>';
+    return '<section class="food-section panel ' + cls + '"><div class="keep-with-next" style="display: contents"><h2>' + icon(iconName) + ' ' + esc(title) + '</h2><ul class="food-list">' +
+      items.map((t) => '<li>' + icon(iconName) + '<span>' + esc(t) + '</span></li>').join('') + '</ul></div></section>';
   }
 
   function detailHTML(e) {
@@ -117,7 +117,7 @@
       html += '<div class="notice amber" style="margin:0 0 4px">' + icon('info') + '<div><strong>Use caution.</strong> This food needs the right identification, preparation or limit. Read every section before you eat it.</div></div>';
     }
     html += listSection('How to identify', e.identify, 'identify', 'search');
-    if (e.edible) html += '<section class="food-section panel"><h2>' + icon('leaf') + ' Edible parts</h2><div class="edible-line">' + icon('check') + '<span>' + esc(e.edible) + '</span></div></section>';
+    if (e.edible) html += '<section class="food-section panel"><div class="keep-with-next" style="display: contents"><h2>' + icon('leaf') + ' Edible parts</h2><div class="edible-line">' + icon('check') + '<span>' + esc(e.edible) + '</span></div></div></section>';
     html += listSection(e.status === 'toxic' ? 'Danger: why to avoid it' : 'How to prepare', e.prepare, e.status === 'toxic' ? 'danger' : 'prepare', e.status === 'toxic' ? 'alert' : 'check');
     html += listSection(e.status === 'toxic' ? 'Do not' : 'Avoid', e.avoid, 'danger', 'x');
     if (e.note) html += '<div class="note-box">' + icon('info') + '<p>' + esc(e.note) + '</p></div>';

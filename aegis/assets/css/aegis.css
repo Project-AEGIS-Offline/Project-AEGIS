@@ -946,10 +946,15 @@ mark { background: rgba(255, 178, 36, .32); color: inherit; border-radius: 3px; 
   .notice strong, .notice.red strong, .notice.amber strong, .call-first strong, .dont-box strong, .note-box strong, .food-detail-head strong, .food-section strong, .detail-wrap strong { color: #111 !important; }
   a { color: #111 !important; text-decoration: underline; }
   mark { background: #ffe58a !important; color: #111 !important; }
-  .step, .call-first, .dont-box, .note-box, .notice { break-inside: avoid-page; page-break-inside: avoid; }
+  .steps, .food-list, .dont-box ul { display: block !important; }
+  .steps > .step + .step { margin-top: 10px; }
+  .food-list > li + li { margin-top: 9px; }
+  .dont-box li + li { margin-top: 8px; }
+  .keep-with-next { display: block !important; break-inside: avoid; page-break-inside: avoid; }
+  .step, .call-first, .dont-box, .note-box, .notice { break-inside: avoid; page-break-inside: avoid; }
   .food-section { break-inside: auto; }
   .step-num { background: #222 !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h1, h2, h3, h4 { break-after: avoid-page; page-break-after: avoid; }
+  h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
   p, li { orphans: 3; widows: 3; }
   .steps { padding-left: 0 !important; }
 }

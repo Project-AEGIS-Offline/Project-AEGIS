@@ -23,7 +23,6 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];
 let failed = 0;
-let known = 0;
 let skipped = 0;
 function check(name, cond, detail) {
   const ok = !!cond;
@@ -31,14 +30,6 @@ function check(name, cond, detail) {
   results.push({ ok, name, detail: detail === undefined ? '' : String(detail) });
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail !== undefined && detail !== '' ? '  -> ' + detail : ''));
 }
-/* A known engine limitation: shown, counted, but not a test failure. */
-function checkKnown(name, cond, detail) {
-  const ok = !!cond;
-  if (!ok) known += 1;
-  results.push({ ok, name, detail: detail === undefined ? '' : String(detail), known: !ok });
-  console.log((ok ? 'PASS ' : 'KNOWN ') + name + (detail !== undefined && detail !== '' ? '  -> ' + detail : ''));
-}
-
 const ROUTES = [
   { hash: '#/', sel: '.home' },
   { hash: '#/emergency', sel: '.protocol-card' },
@@ -595,14 +586,6 @@ async function firefoxPrintDocs(docs, formats, outDir) {
   });
 }
 
-/* The exact Firefox article headings that sit at a page bottom today
-   (Firefox ignores break-after: avoid and orphans). A new name or a higher
-   count fails the audit. */
-const KNOWN_FF_ORPHANS = {
-  A4: ['Diagnosis', 'General strategy: "five and five"', 'Chest thrusts', 'In wheelchair-using victims'],
-  Letter: ['Finger sweeping', 'On the bed but unable to sit up']
-};
-
 async function printSection(browser, engineName) {
   const DOCS = [
     { hash: '#/wiki/choking', sel: '#article-body h2', name: 'article', minPages: 3 },
@@ -666,22 +649,7 @@ async function printSection(browser, engineName) {
     check(tag + ': PDF builds with ' + p.minPages + '+ page(s)', p.bytes > 15000 && o.pages >= p.minPages, 'pages=' + o.pages + ' bytes=' + p.bytes);
     check(tag + ': skip link and hidden chrome are not printed', o.forbidden.length === 0, o.forbidden.join(','));
     check(tag + ': all headings are present in the PDF', o.missingHeadings.length === 0, o.missingHeadings.join(' | '));
-    /* Known Firefox limitation: Firefox ignores break-after: avoid and
-       orphans, so an article heading can sit at the bottom of a page.
-       Chromium passes this check. The known finding is capped to the exact
-       headings seen today; any new orphan, or a larger count, fails. */
-    if (p.engine === 'firefox' && p.doc === 'article') {
-      const allowed = KNOWN_FF_ORPHANS[p.fmt] || [];
-      const names = o.orphanHeadings.map((s) => s.replace(/^page \d+: /, ''));
-      const unexpected = names.filter((n) => allowed.indexOf(n) < 0);
-      if (unexpected.length || names.length > allowed.length) {
-        check(tag + ': no new heading is left alone at a page bottom', false, o.orphanHeadings.join(' | '));
-      } else {
-        checkKnown('firefox known gap: ' + p.doc + ' ' + p.fmt + ': heading is not left at a page bottom (max ' + allowed.length + ' known)', o.orphanHeadings.length === 0, o.orphanHeadings.join(' | '));
-      }
-    } else {
-      check(tag + ': no heading is left alone at a page bottom', o.orphanHeadings.length === 0, o.orphanHeadings.join(' | '));
-    }
+    check(tag + ': no heading is left alone at a page bottom', o.orphanHeadings.length === 0, o.orphanHeadings.join(' | '));
     if (p.doc === 'guide') check(tag + ': every step stays on one page', o.splitSteps.length === 0, o.splitSteps.join(' | ') + ' (steps=' + p.meta.steps.length + ')');
   });
 }
@@ -827,14 +795,14 @@ async function runEngine(engineName) {
   let totalFailed = 0;
   let crashes = 0;
   for (const engineName of ENGINES) {
-    results.length = 0; failed = 0; known = 0; skipped = 0;
+    results.length = 0; failed = 0; skipped = 0;
     try { await runEngine(engineName); }
     catch (err) {
       crashes += 1;
       console.error('AUDIT CRASH [' + engineName + ']:', err && err.message ? err.message.slice(0, 900) : err);
     }
     console.log('==== SUMMARY ' + engineName + ' ====');
-    console.log('Checks: ' + results.length + '  Passed: ' + (results.length - failed - known) + '  Known: ' + known + '  Skipped blocks: ' + skipped + '  Failed: ' + failed);
+    console.log('Checks: ' + results.length + '  Passed: ' + (results.length - failed) + '  Skipped blocks: ' + skipped + '  Failed: ' + failed);
     if (failed) console.log('FAILED [' + engineName + ']:\n' + results.filter((r) => !r.ok).map((r) => ' - ' + r.name + ' :: ' + r.detail).join('\n'));
     totalFailed += failed;
   }

@@ -184,9 +184,26 @@
     return { html, toc };
   }
 
+  function keepHeadingsWithNext(root) {
+    Array.from(root.children).forEach((h) => {
+      if (!/^H[2-4]$/.test(h.tagName) || h.parentNode !== root) return;
+      const group = [h];
+      let next = h.nextElementSibling;
+      while (next && /^H[2-4]$/.test(next.tagName)) { group.push(next); next = next.nextElementSibling; }
+      if (!next) return;
+      group.push(next);
+      const wrap = document.createElement('div');
+      wrap.className = 'keep-with-next';
+      wrap.style.display = 'contents';
+      root.insertBefore(wrap, h);
+      group.forEach((node) => wrap.appendChild(node));
+    });
+  }
+
   function renderArticleBody(article, bodyEl) {
     const parsed = parseArticle(article.text);
     bodyEl.innerHTML = parsed.html || '<p>' + esc(plain(article.text)) + '</p>';
+    keepHeadingsWithNext(bodyEl);
     return parsed.toc;
   }
 
