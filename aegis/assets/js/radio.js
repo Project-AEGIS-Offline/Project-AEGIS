@@ -172,7 +172,7 @@
           '<label class="morse-slider" for="morse-wpm">Speed <input type="range" id="morse-wpm" min="5" max="25" value="12" step="1"> <span id="morse-wpm-val">12 WPM</span></label>' +
         '</div>' +
         '<label class="field-label" for="morse-out">Morse code</label>' +
-        '<div class="morse-out" id="morse-out" aria-live="polite"></div>' +
+        '<div class="morse-out" id="morse-out"></div>' +
         '<p class="hint" style="margin-top:10px;font-size:.8rem;color:var(--muted)">SOS is <span class="mono">... --- ...</span>. Send it three times, pause, then listen. Characters not in the table below are skipped. A steady rhythm matters more than speed.</p>' +
       '</section>' +
       '<section class="morse-ref panel"><h3>Morse reference · letters, numbers &amp; punctuation</h3><div class="morse-table">' + cells + '</div>' +

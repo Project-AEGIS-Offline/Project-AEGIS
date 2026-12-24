@@ -43,17 +43,24 @@
     const topbar = document.getElementById('topbar');
     topbar.innerHTML =
       '<button class="btn btn-ghost btn-icon menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">' + icon('menu') + '</button>' +
-      '<div class="crumbs"><span>AEGIS</span><span class="sep">/</span><strong id="crumb-current">Overview</strong></div>' +
+      '<div class="crumbs"><span>AEGIS</span><span class="sep" aria-hidden="true">/</span><strong id="crumb-current">Overview</strong></div>' +
       '<div class="topbar-right">' +
         '<form class="top-search" id="top-search" role="search">' + icon('search') +
           '<input type="search" id="top-search-input" placeholder="Search library…" aria-label="Search the Wikipedia library" autocomplete="off">' +
           '<kbd>/</kbd>' +
         '</form>' +
         '<span class="offline-pill" title="This build makes no network requests"><span class="led" aria-hidden="true"></span> Offline</span>' +
-        '<span class="clock" id="clock" aria-label="Local time">--:--</span>' +
+        '<span class="clock" id="clock" role="timer" aria-label="Local time">--:--</span>' +
       '</div>';
 
-    document.getElementById('menu-btn').addEventListener('click', () => toggleNav(true));
+    document.getElementById('menu-btn').addEventListener('click', () => {
+      const willOpen = !sidebar.classList.contains('open');
+      toggleNav(willOpen);
+      if (willOpen && window.innerWidth <= 980) {
+        const first = sidebar.querySelector('a.brand') || sidebar.querySelector('a[href], button');
+        if (first) first.focus();
+      }
+    });
     const skip = document.querySelector('.skip-link');
     if (skip) skip.addEventListener('click', (e) => {
       /* Move focus to the content without changing the route hash. */
@@ -61,15 +68,46 @@
       const main = document.getElementById('main');
       if (main) main.focus();
     });
-    document.getElementById('sidebar-scrim').addEventListener('click', () => toggleNav(false));
-    sidebar.addEventListener('click', (e) => { if (e.target.closest('a')) toggleNav(false); });
+    const scrim = document.getElementById('sidebar-scrim');
+    if (scrim) scrim.addEventListener('click', () => {
+      const wasOpen = sidebar.classList.contains('open');
+      toggleNav(false);
+      if (wasOpen && window.innerWidth <= 980) {
+        const btn = document.getElementById('menu-btn');
+        if (btn) btn.focus();
+      }
+    });
+    sidebar.addEventListener('click', (e) => {
+      const link = e.target.closest('a');
+      if (!link || !sidebar.classList.contains('open')) return;
+      toggleNav(false);
+      if (window.innerWidth <= 980) {
+        /* Route changes focus #main in handleRoute; this also covers
+           activating the link for the current route. */
+        const main = document.getElementById('main');
+        if (main) main.focus({ preventScroll: true });
+      }
+    });
+    document.addEventListener('focusin', (e) => {
+      if (!sidebar.classList.contains('open') || window.innerWidth > 980) return;
+      const t = e.target;
+      if (!t || t.id === 'menu-btn' || sidebar.contains(t)) return;
+      toggleNav(false);
+    });
     document.getElementById('top-search').addEventListener('submit', (e) => {
       e.preventDefault();
       const q = document.getElementById('top-search-input').value.trim();
       A.navigate(A.href('wiki', q ? { q } : {}));
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { toggleNav(false); return; }
+      if (e.key === 'Escape') {
+        if (sidebar.classList.contains('open')) {
+          toggleNav(false);
+          const btn = document.getElementById('menu-btn');
+          if (btn) btn.focus();
+        }
+        return;
+      }
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const t = e.target;
         const tag = (t && t.tagName || '').toLowerCase();
@@ -96,8 +134,11 @@
     const btn = document.getElementById('menu-btn');
     if (!sb) return;
     sb.classList.toggle('open', open);
-    scrim.classList.toggle('open', open);
-    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (scrim) scrim.classList.toggle('open', open);
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    }
     if (window.innerWidth <= 980) document.body.style.overflow = open ? 'hidden' : '';
   }
 
@@ -131,7 +172,10 @@
   }
 
   let cleanup = null;
+  let routeStarted = false;
   function handleRoute() {
+    const isNavigation = routeStarted;
+    routeStarted = true;
     if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { /* ignore */ } }
     cleanup = null;
     const parsed = A.parseHash();
@@ -147,11 +191,25 @@
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     A.setCrumb(def.title || 'AEGIS');
+    let routeError = null;
     try {
       cleanup = def.render(view, match.params, parsed.query) || null;
     } catch (err) {
       console.error(err);
+      routeError = err;
       view.innerHTML = '<div class="empty-state">' + icon('alert') + '<h3>This page could not load</h3><p>' + esc(err.message || 'Unknown error') + '</p></div>';
+    }
+    const announcer = document.getElementById('route-announcer');
+    if (announcer) {
+      const empty = view.querySelector('.empty-state h3');
+      const crumb = document.getElementById('crumb-current');
+      if (routeError) announcer.textContent = 'This page could not load. ' + (routeError.message || 'Unknown error');
+      else if (empty) announcer.textContent = empty.textContent.trim() + '. ' + (crumb ? crumb.textContent.trim() : (def.title || 'AEGIS'));
+      else announcer.textContent = (crumb ? crumb.textContent.trim() : (def.title || 'AEGIS')) + ' page loaded';
+    }
+    if (isNavigation) {
+      const main = document.getElementById('main');
+      if (main) main.focus({ preventScroll: true });
     }
     A.hideToast();
     window.scrollTo(0, 0);
@@ -269,7 +327,7 @@
         '</div>' +
         '<div class="hero-side">' +
           '<div class="emblem">' + emblemSVG() + '</div>' +
-          '<div class="hud" aria-label="System status">' +
+          '<div class="hud" role="group" aria-label="System status">' +
             '<div class="hud-row"><span class="hud-key"><span class="led" aria-hidden="true"></span> Library</span><span class="hud-val">' + W.articles.length + ' articles</span></div>' +
             '<div class="hud-row"><span class="hud-key"><span class="led amber" aria-hidden="true"></span> First aid</span><span class="hud-val">' + P.protocols.length + ' guides</span></div>' +
             '<div class="hud-row"><span class="hud-key"><span class="led" aria-hidden="true"></span> Food guide</span><span class="hud-val">' + F.entries.length + ' entries</span></div>' +
@@ -289,7 +347,7 @@
             '<a class="btn btn-danger" href="#/emergency">Open emergency guides ' + icon('arrow-right') + '</a>' +
             '<a class="btn btn-ghost" href="#/radio?tab=frequencies">Radio frequencies</a>' +
           '</div>' +
-          '<div class="quick-chips" aria-label="Critical guides">' + quick + '</div>' +
+          '<div class="quick-chips" role="group" aria-label="Critical guides">' + quick + '</div>' +
         '</div>' +
         '<div class="call-card">' + numbersBlockHTML('home') + '</div>' +
       '</section>' +

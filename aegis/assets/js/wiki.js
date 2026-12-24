@@ -262,7 +262,7 @@
       '<header class="reader-head panel">' +
         '<div class="eyebrow">' + icon('book') + ' ' + esc(cat.name) + (cat.group === 'Medical' ? ' · Medical' : '') + '</div>' +
         '<h1>' + esc(article.title) + '</h1>' +
-        '<div class="reader-meta"><span>' + A.fmtNum(article.words) + ' words</span><span class="dot">•</span><span>' + readMins(article.words) + ' min read</span><span class="dot">•</span><span>English Wikipedia</span><span class="dot">•</span><span>Retrieved ' + esc(W.retrieved) + '</span><span class="dot">•</span><span>CC BY-SA 4.0</span></div>' +
+        '<div class="reader-meta"><span>' + A.fmtNum(article.words) + ' words</span><span class="dot" aria-hidden="true">•</span><span>' + readMins(article.words) + ' min read</span><span class="dot" aria-hidden="true">•</span><span>English Wikipedia</span><span class="dot" aria-hidden="true">•</span><span>Retrieved ' + esc(W.retrieved) + '</span><span class="dot" aria-hidden="true">•</span><span>CC BY-SA 4.0</span></div>' +
       '</header>' +
       '<div class="find-bar" id="wiki-find-bar">' + icon('search') +
         '<input type="search" id="wiki-find-input" placeholder="Find in this article…" aria-label="Find in this article">' +
@@ -335,7 +335,7 @@
         if (!a) return;
         e.preventDefault();
         const target = body.querySelector('#' + a.getAttribute('data-sec'));
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (target) target.scrollIntoView({ behavior: A.scrollBehavior(), block: 'start' });
       });
     } else {
       tocEl.style.display = 'none';
@@ -356,7 +356,7 @@
       const n = markQuery(body, q);
       findCount.textContent = n ? n + (n === 1 ? ' match' : ' matches') : 'No matches';
       const first = body.querySelector('mark');
-      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (first) first.scrollIntoView({ behavior: A.scrollBehavior(), block: 'center' });
     }, 180);
     findBtn.addEventListener('click', () => {
       findBar.classList.toggle('open');

@@ -34,7 +34,7 @@
           '<div id="aegis-map" role="application" tabindex="0" aria-label="Offline world map. Use arrow keys to pan, plus and minus to zoom, and Enter to place a point at the center."></div>' +
           '<div class="map-badge">' + icon('layers') + ' Natural Earth 1:110m · vector base</div>' +
         '</div>' +
-        '<aside class="map-side" aria-label="Map tools">' +
+        '<aside class="map-side" aria-label="Map tools" tabindex="0">' +
           '<h2 class="sr-only">Map tools</h2>' +
           '<section class="map-block panel"><h3>' + icon('search') + ' Find a city</h3>' +
             '<div class="city-search"><input class="input" id="city-input" type="search" placeholder="City or country (e.g. Nairobi)" autocomplete="off" aria-label="Search cities"></div>' +
@@ -76,7 +76,8 @@
     }
 
     mapEl.style.background = '#0c1820';
-    const map = L.map(mapEl, { center: [24, 6], zoom: 2, minZoom: 2, maxZoom: 8, zoomControl: false, attributionControl: false, maxBounds: [[-86, -180], [86, 180]], maxBoundsViscosity: 0.45, preferCanvas: false });
+    const reducedMotion = !!(A.prefersReducedMotion && A.prefersReducedMotion());
+    const map = L.map(mapEl, { center: [24, 6], zoom: 2, minZoom: 2, maxZoom: 8, zoomControl: false, attributionControl: false, maxBounds: [[-86, -180], [86, 180]], maxBoundsViscosity: 0.45, preferCanvas: false, zoomAnimation: !reducedMotion, fadeAnimation: !reducedMotion, markerZoomAnimation: !reducedMotion, inertia: !reducedMotion });
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     const attrib = L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
     attrib.addAttribution('Natural Earth (public domain) · Leaflet · AEGIS offline');
@@ -103,6 +104,11 @@
     }).addTo(map);
     L.geoJSON(M.lakes, { interactive: false, style: { fillColor: '#0c1820', fillOpacity: 1, color: '#3c5566', weight: 0.7 } }).addTo(map);
     L.geoJSON(M.rivers, { interactive: false, style: { color: '#3a5c70', weight: 0.8, opacity: 0.85 } }).addTo(map);
+    /* All map SVG is drawn decoration; the map container carries the labels and keys. */
+    const hideMapSvg = () => mapEl.querySelectorAll('svg').forEach((svg) => {
+      if (!svg.hasAttribute('aria-hidden') && !svg.hasAttribute('role')) svg.setAttribute('aria-hidden', 'true');
+    });
+    hideMapSvg();
 
     /* City labels by zoom. Larger cities win; a label is skipped when it would
        overlap a label already placed or spill past the map edge. This keeps
@@ -221,7 +227,7 @@
         A.toast('Mark deleted');
         return;
       }
-      map.flyTo([mark.lat, mark.lon], Math.max(map.getZoom(), 6), { duration: 0.55 });
+      if (reducedMotion) map.setView([mark.lat, mark.lon], Math.max(map.getZoom(), 6)); else map.flyTo([mark.lat, mark.lon], Math.max(map.getZoom(), 6), { duration: 0.55 });
       openMarkPopup(mark);
     });
     view.querySelector('#marks-export').addEventListener('click', () => {
@@ -291,6 +297,15 @@
        the point at the center of the view. Arrow keys and +/- pan and zoom
        through Leaflet's own keyboard handler. */
     mapEl.addEventListener('keydown', (e) => {
+      const closeBtn = e.target && e.target.closest ? e.target.closest('.leaflet-popup-close-button') : null;
+      if (closeBtn) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeBtn.click();
+        }
+        return;
+      }
       if (e.target !== mapEl) return;
       if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
       e.preventDefault();
@@ -314,7 +329,7 @@
         if (acc > 0) L.circle([lat, lon], { radius: Math.min(acc, 300000), color: '#6ab8ff', weight: 1, fillColor: '#6ab8ff', fillOpacity: 0.1 }).addTo(locateLayer);
         const cm = L.circleMarker([lat, lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#6ab8ff', fillOpacity: 1 }).addTo(locateLayer);
         cm.bindPopup('<strong>You are here</strong><br>Accuracy about ' + acc + ' m<span class="popup-coord">' + fmtCoord(lat, lon) + '</span>').openPopup();
-        map.flyTo([lat, lon], 9, { duration: 0.7 });
+        if (reducedMotion) map.setView([lat, lon], 9); else map.flyTo([lat, lon], 9, { duration: 0.7 });
         setPending({ lat, lng: lon }, 'Your location is on the map. Name it and save if you want to keep it.');
       }, (err) => {
         A.toast('Location not available: ' + (err.message || 'permission denied') + '. GPS often needs HTTPS or localhost.', 'error');
@@ -338,7 +353,7 @@
       if (!btn) return;
       const p = (cityResults._hits || [])[parseInt(btn.getAttribute('data-i'), 10)];
       if (!p) return;
-      map.flyTo([p.lat, p.lon], 6, { duration: 0.6 });
+      if (reducedMotion) map.setView([p.lat, p.lon], 6); else map.flyTo([p.lat, p.lon], 6, { duration: 0.6 });
       const cm = L.circleMarker([p.lat, p.lon], { radius: 5, color: '#0c1820', weight: 2, fillColor: '#ffb224', fillOpacity: 1 }).addTo(locateLayer);
       cm.bindPopup('<strong>' + esc(p.n) + '</strong><br>' + esc(p.c || '') + (p.pop ? ' · population ' + A.fmtNum(p.pop) : '') + '<span class="popup-coord">' + fmtCoord(p.lat, p.lon) + '</span>').openPopup();
       setPending({ lat: p.lat, lng: p.lon }, 'City selected. Name it and save if you want a mark here.');
@@ -382,6 +397,7 @@
     }
 
     renderMarks();
+    hideMapSvg();
     const onResize = () => { if (map) map.invalidateSize(); };
     window.addEventListener('resize', onResize);
     const t1 = setTimeout(() => { try { map.invalidateSize(); } catch (e) { /* ignore */ } }, 80);

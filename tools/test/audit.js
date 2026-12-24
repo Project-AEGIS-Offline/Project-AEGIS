@@ -1,10 +1,14 @@
 /* Project AEGIS - deep audit test.
- * Covers: viewport edges (320, 768, 1440, landscape phone), keyboard and
- * accessibility passes, print PDF (A4 + Letter), data sanity and helper
- * question quality. Runs on Chromium and Firefox by default.
+ * Covers: viewport edges (320, 768, 1440, landscape phone, 200% zoom), keyboard
+ * and accessibility passes (names, headings, labels, live regions), contrast
+ * (WCAG AA text, placeholders, control edges, active markers), reduced motion,
+ * hover-only content, print PDF (A4 + Letter), data sanity and helper question
+ * quality. Runs on Chromium and Firefox by default.
  *
  * Usage: node tools/test/audit.js [baseUrl]
  *        ENGINES=chromium node tools/test/audit.js [baseUrl]
+ *        LANDING_URL=http://127.0.0.1:3012/ node tools/test/audit.js [baseUrl]
+ * Landing page checks run when LANDING_URL is set; otherwise they are skipped.
  * Print checks run on both engines. Chromium makes PDFs with page.pdf().
  * Playwright's Firefox cannot make PDFs, so the Firefox PDF checks use a
  * system Firefox through WebDriver BiDi (set FIREFOX_BIN, or use
@@ -18,6 +22,8 @@ const fs = require('fs');
 let BASE = process.argv[2] || 'http://127.0.0.1:3000/';
 if (/\.html?$/i.test(BASE)) BASE = BASE.replace(/[^/]+$/, '');
 const ENGINES = (process.env.ENGINES || 'chromium,firefox').split(',').map((s) => s.trim()).filter(Boolean);
+let LANDING_URL = (process.env.LANDING_URL || '').trim();
+if (LANDING_URL && !/\/$/.test(LANDING_URL)) LANDING_URL += '/';
 const OUT = path.resolve(__dirname, '../../shots/audit');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -51,7 +57,8 @@ const VIEWPORTS = [
   { name: 'phone-320', width: 320, height: 568 },
   { name: 'tablet-768', width: 768, height: 1024 },
   { name: 'desktop-1440', width: 1440, height: 900 },
-  { name: 'landscape-844x390', width: 844, height: 390 }
+  { name: 'landscape-844x390', width: 844, height: 390 },
+  { name: 'zoom-200', width: 640, height: 450 }
 ];
 
 /* Questions for the offline helper. Each entry lists what a good answer is.
@@ -108,6 +115,290 @@ async function openRoute(page, route) {
   await page.goto(BASE + route.hash, { waitUntil: 'load', timeout: 30000 });
   await page.waitForSelector(route.sel, { timeout: 15000 });
   await page.waitForTimeout(route.hash === '#/maps' ? 700 : 140);
+}
+
+/* WCAG AA text contrast scan. Evaluates every visible text node and input
+   placeholder against all plausible backgrounds from its ancestor chain.
+   Decorative radial-gradient glows are ignored (they only lighten the base a
+   little); opaque linear gradients are checked at every colour stop.
+   Thresholds: 4.5:1 normal text, 3:1 large text (24px or 18.66px bold). */
+function contrastAudit() {
+  const parse = (s) => {
+    if (!s) return null;
+    const m = String(s).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(',');
+    const nums = p.slice(0, 4).map((x) => parseFloat(x));
+    if (nums.length < 3 || nums.some((x) => isNaN(x))) return null;
+    return { r: nums[0], g: nums[1], b: nums[2], a: nums.length > 3 ? nums[3] : 1 };
+  };
+  const lum = (c) => {
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+  const blend = (fg, bg) => ({ r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 });
+  const key = (c) => Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b);
+  const memo = new WeakMap();
+  const bgFor = (el) => {
+    if (!el || el.nodeType !== 1) return [{ r: 255, g: 255, b: 255, a: 1 }];
+    if (memo.has(el)) return memo.get(el);
+    const parent = el.parentElement ? bgFor(el.parentElement) : [{ r: 255, g: 255, b: 255, a: 1 }];
+    const cs = getComputedStyle(el);
+    let base = parent.slice(0, 4);
+    const bc = parse(cs.backgroundColor);
+    if (bc && bc.a > 0) base = base.map((p) => blend(bc, p));
+    let out = base;
+    const img = cs.backgroundImage || '';
+    if (/linear-gradient\(/.test(img)) {
+      const layers = img.match(/linear-gradient\((?:[^()]|\([^()]*\))*\)/g) || [];
+      for (const layer of layers) {
+        const stops = (layer.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(Boolean);
+        if (!stops.length) continue;
+        if (stops.every((st) => st.a >= 0.999)) {
+          out = stops.map((st) => ({ r: st.r, g: st.g, b: st.b, a: 1 }));
+          break;
+        }
+      }
+    }
+    const seen = new Set();
+    out = out.filter((c) => { const k = key(c); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+    memo.set(el, out);
+    return out;
+  };
+  const isLarge = (cs) => { const fs = parseFloat(cs.fontSize); const w = parseInt(cs.fontWeight, 10) || 400; return fs >= 24 || (fs >= 18.66 && w >= 700); };
+  const vis = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    let op = 1;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity || '1');
+    const r = el.getBoundingClientRect();
+    return op > 0.05 && r.width >= 2 && r.height >= 2;
+  };
+  const bad = [];
+  const seen = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const t = (walker.currentNode.nodeValue || '').trim();
+    if (!t) continue;
+    const el = walker.currentNode.parentElement;
+    if (!el || seen.has(el)) continue;
+    seen.add(el);
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'OPTION', 'TEXTAREA'].includes(el.tagName)) continue;
+    if (el.closest('.sprite, .sr-only, [hidden]')) continue;
+    if (el.closest('button[disabled], input[disabled], textarea[disabled], select[disabled], .leaflet-disabled')) continue;
+    if (!vis(el)) continue;
+    const cs = getComputedStyle(el);
+    const fg = parse(cs.color);
+    if (!fg) continue;
+    let worst = 999, wbg = null;
+    bgFor(el).forEach((bg) => { const c = ratio(fg.a < 0.999 ? blend(fg, bg) : fg, bg); if (c < worst) { worst = c; wbg = bg; } });
+    const need = isLarge(cs) ? 3 : 4.5;
+    if (worst < need) bad.push('"' + t.slice(0, 24) + '" <' + el.tagName.toLowerCase() + '.' + String(el.className || '').trim().split(/\s+/).slice(0, 2).join('.') + '> ' + cs.color + ' on rgb(' + Math.round(wbg.r) + ',' + Math.round(wbg.g) + ',' + Math.round(wbg.b) + ') ' + (Math.round(worst * 100) / 100) + ' < ' + need);
+  }
+  document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((el) => {
+    if (el.closest('.sr-only') || el.disabled) return;
+    if (!vis(el)) return;
+    const cs = getComputedStyle(el, '::placeholder');
+    const fg = parse(cs.color);
+    if (!fg) return;
+    let worst = 999, wbg = null;
+    bgFor(el).forEach((bg) => { const c = ratio(fg.a < 0.999 ? blend(fg, bg) : fg, bg); if (c < worst) { worst = c; wbg = bg; } });
+    if (worst < 4.5) bad.push('placeholder ' + (el.id || el.className) + ' ' + cs.color + ' on rgb(' + Math.round(wbg.r) + ',' + Math.round(wbg.g) + ',' + Math.round(wbg.b) + ') ' + (Math.round(worst * 100) / 100));
+  });
+  return { bad: bad.slice(0, 10), count: bad.length };
+}
+
+/* UI edge contrast scan (WCAG 1.4.11, 3:1). Checks borders of controls, filled
+   buttons without a border, and active-state markers (inset ring/border). */
+function edgeAudit() {
+  const parse = (s) => {
+    if (!s) return null;
+    const m = String(s).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(',');
+    const nums = p.slice(0, 4).map((x) => parseFloat(x));
+    if (nums.length < 3 || nums.some((x) => isNaN(x))) return null;
+    return { r: nums[0], g: nums[1], b: nums[2], a: nums.length > 3 ? nums[3] : 1 };
+  };
+  const lum = (c) => {
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+  const blend = (fg, bg) => ({ r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 });
+  const bgsFor = (el, includeSelf) => {
+    const chain = [];
+    for (let n = includeSelf ? el : el.parentElement; n && n.nodeType === 1; n = n.parentElement) chain.push(n);
+    chain.reverse();
+    let base = [{ r: 255, g: 255, b: 255, a: 1 }];
+    chain.forEach((node) => {
+      const cs = getComputedStyle(node);
+      const bc = parse(cs.backgroundColor);
+      if (bc && bc.a > 0) base = base.map((p) => blend(bc, p));
+      const img = cs.backgroundImage || '';
+      if (/linear-gradient\(/.test(img)) {
+        const layers = img.match(/linear-gradient\((?:[^()]|\([^()]*\))*\)/g) || [];
+        for (const layer of layers) {
+          const stops = (layer.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(Boolean);
+          if (stops.length && stops.every((st) => st.a >= 0.999)) { base = stops.map((st) => ({ r: st.r, g: st.g, b: st.b, a: 1 })); break; }
+        }
+      }
+    });
+    const seen = new Set(); const out = [];
+    base.forEach((c) => { const k = Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b); if (!seen.has(k)) { seen.add(k); out.push(c); } });
+    return out;
+  };
+  const minRatio = (fg, list) => { let w = 999; list.forEach((bg) => { const c = fg.a < 0.999 ? blend(fg, bg) : fg; const rr = ratio(c, bg); if (rr < w) w = rr; }); return w; };
+  const tag = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (String(el.className || '').trim() ? '.' + String(el.className).trim().split(/\s+/).slice(0, 2).join('.') : '');
+  const vis = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 1 && r.height >= 1;
+  };
+  const bad = [];
+  let checked = 0;
+  const stateSel = '.tab.is-active, .btn.is-active, .nav-link.active';
+  const ctlSel = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea, button, a.btn, a.chip, .chip, .tile-pack, .leaflet-bar, .leaflet-bar a, .tab.is-active, .btn.is-active, .nav-link.active, a.module-card, a.protocol-card, a.article-card, a.food-card, a.related-card, a.pn-link, a.sos-card';
+  document.querySelectorAll(ctlSel).forEach((el) => {
+    if (!vis(el) || el.disabled) return;
+    if (el.closest('.leaflet-disabled')) return;
+    if (el.matches('.chip.static')) return;
+    const cs = getComputedStyle(el);
+    const outside = bgsFor(el, false);
+    if (el.matches(stateSel)) {
+      const sh = cs.boxShadow;
+      if (sh && sh !== 'none') {
+        const cols = (sh.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(Boolean);
+        if (cols.length) {
+          checked += 1;
+          const rr = minRatio(cols[0], bgsFor(el, true));
+          if (rr < 3) bad.push(tag(el) + ' active marker ' + sh.slice(0, 30) + ' ratio=' + (Math.round(rr * 100) / 100) + ' (<3)');
+        }
+      }
+    }
+    let bc = null, side = '';
+    for (const s of ['Top', 'Right', 'Bottom', 'Left']) {
+      const w = parseFloat(cs['border' + s + 'Width']) || 0;
+      if (w > 0) {
+        const col = parse(cs['border' + s + 'Color']);
+        if (col && col.a > 0.01) { bc = col; side = s; break; }
+      }
+    }
+    if (bc) {
+      checked += 1;
+      /* The border separates the control from what is behind it; compare
+         with the outside background (a fill-coloured border may match the
+         control's own fill, as on the landing primary button). */
+      const rr = minRatio(bc, outside);
+      if (rr < 3) bad.push(tag(el) + ' border-' + side.toLowerCase() + ' ' + cs['border' + side + 'Color'] + ' ratio=' + (Math.round(rr * 100) / 100) + ' (<3)');
+      return;
+    }
+    /* Filled control with no visible border: its fill is the edge. */
+    if (!el.matches('button, a.btn, a.chip, .chip')) return;
+    const paint = [];
+    const bgc = parse(cs.backgroundColor);
+    if (bgc && bgc.a > 0.01) outside.forEach((p) => paint.push(bgc.a >= 0.999 ? bgc : blend(bgc, p)));
+    const img = cs.backgroundImage || '';
+    if (/linear-gradient\(/.test(img)) {
+      const layers = img.match(/linear-gradient\((?:[^()]|\([^()]*\))*\)/g) || [];
+      for (const layer of layers) {
+        const stops = (layer.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(Boolean);
+        if (stops.length && stops.every((st) => st.a >= 0.999)) { stops.forEach((st) => paint.push(st)); break; }
+      }
+    }
+    if (!paint.length) return;
+    checked += 1;
+    let rr = 999;
+    paint.forEach((pc) => { outside.forEach((p) => { const c = ratio(pc, p); if (c < rr) rr = c; }); });
+    if (rr < 3) bad.push(tag(el) + ' fill ' + cs.backgroundColor + ' ratio=' + (Math.round(rr * 100) / 100) + ' (<3)');
+  });
+  return { checked, badCount: bad.length, bad: bad.slice(0, 8) };
+}
+
+/* CSS hover-only reveal scan: flags :hover rules that change size, visibility,
+   display, opacity or content. Hover tint/underline/border changes are fine. */
+function hoverScan() {
+  const bad = [];
+  const props = ['display', 'visibility', 'opacity', 'content', 'height', 'width', 'max-height', 'max-width', 'clip-path', 'font-size'];
+  const walk = (rules) => {
+    for (const r of rules) {
+      if (r.cssRules) walk(r.cssRules);
+      if (r.selectorText && /:hover/.test(r.selectorText)) {
+        /* Only a rule where every selector includes :hover can make content
+           hover-only. Rules such as ".x, .x:hover { width: 34px }" also style
+           the resting state, so they are not hover-only. */
+        const sels = r.selectorText.split(',').map((s) => s.trim()).filter(Boolean);
+        if (!sels.length || !sels.every((s) => /:hover/.test(s))) return;
+        for (let i = 0; i < r.style.length; i++) {
+          const p = r.style[i];
+          const v = r.style.getPropertyValue(p);
+          if (props.includes(p) && v !== '0' && v !== '0px' && v !== 'none' && v !== '' && !/^1\s*$/.test(v)) bad.push(r.selectorText + ' { ' + p + ': ' + v + ' }');
+        }
+      }
+    }
+  };
+  for (const s of document.styleSheets) { try { walk(s.cssRules); } catch (e) { /* cross-origin */ } }
+  return bad;
+}
+
+/* Reduced-motion audit: no transition/animation longer than 10ms, no infinite
+   animation, no smooth scroll, and all reveal-on-scroll blocks visible. */
+function motionAudit() {
+  const dur = (s) => Math.max(0, ...String(s || '').split(',').map((x) => parseFloat(x) || 0));
+  const bad = [];
+  document.querySelectorAll('html, body, body *').forEach((el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none') return;
+    const td = dur(cs.transitionDuration);
+    const ad = dur(cs.animationDuration);
+    const iter = String(cs.animationIterationCount || '').split(',').map((x) => x.trim());
+    if (td > 0.01 || ad > 0.01 || iter.includes('infinite')) {
+      const tag = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (String(el.className || '').trim() ? '.' + String(el.className).trim().split(/\s+/).slice(0, 2).join('.') : '');
+      bad.push(tag + ' td=' + cs.transitionDuration + ' ad=' + cs.animationDuration + ' iter=' + cs.animationIterationCount);
+    }
+  });
+  const revealHidden = Array.from(document.querySelectorAll('.reveal')).filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.99).length;
+  const scrollBehavior = getComputedStyle(document.documentElement).scrollBehavior;
+  return { bad: bad.slice(0, 6), badCount: bad.length, revealHidden, scrollBehavior };
+}
+
+function landingZoomAudit() {
+  const vw = window.innerWidth;
+  const clipped = [];
+  const off = [];
+  const scrollers = (el) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && p.scrollWidth > p.clientWidth + 1) return true;
+    }
+    return false;
+  };
+  document.querySelectorAll('main *, header *, footer *').forEach((el) => {
+    if (el.children.length) return;
+    const txt = (el.textContent || '').trim();
+    if (!txt) return;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    if (cs.textOverflow === 'ellipsis') return;
+    if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) clipped.push((el.id || el.tagName.toLowerCase()) + '.' + String(el.className || '').trim().split(/\s+/).slice(0, 2).join('.') + ' "' + txt.slice(0, 24) + '"');
+  });
+  document.querySelectorAll('main a[href], main button, header a[href], footer a[href], main [tabindex], header [tabindex]').forEach((el) => {
+    if (el.disabled || el.tabIndex < 0) return;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    if ((r.right > vw + 1.5 || r.left < -1.5) && !scrollers(el)) off.push((el.id || el.tagName.toLowerCase()) + '.' + String(el.className || '').trim().split(/\s+/).slice(0, 2).join('.') + ' "' + (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24) + '" [' + Math.round(r.left) + ',' + Math.round(r.right) + ']');
+  });
+  const navLinks = Array.from(document.querySelectorAll('header nav a'));
+  const navOff = navLinks.filter((a) => { const r = a.getBoundingClientRect(); return r.left < -1.5 || r.right > vw + 1.5 || r.width < 2 || r.height < 2; }).length;
+  const tree = document.querySelector('pre.tree');
+  const treeInfo = tree ? { role: tree.getAttribute('role'), tabindex: tree.getAttribute('tabindex'), scrollable: tree.scrollWidth >= tree.clientWidth } : null;
+  return { overflow: Math.round(document.documentElement.scrollWidth - vw), clipped: clipped.slice(0, 4), clippedCount: clipped.length, off: off.slice(0, 4), offCount: off.length, navLinks: navLinks.length, navOff, treeInfo };
 }
 
 /* Section 1: viewport edges */
@@ -202,7 +493,8 @@ async function viewportSection(browser) {
 }
 
 /* Section 2: keyboard and accessibility */
-function axAudit() {
+function axAudit(mode) {
+  const landing = mode === 'landing';
   const issues = [];
   const vis = (el) => {
     const cs = getComputedStyle(el);
@@ -218,8 +510,9 @@ function axAudit() {
     if (!n) { const img = el.querySelector('img[alt]'); if (img) n = (img.getAttribute('alt') || '').trim(); }
     return n;
   };
+  const tag = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (String(el.className || '').trim() ? '.' + String(el.className).trim().split(/\s+/).slice(0, 2).join('.') : '');
   document.querySelectorAll('input, select, textarea').forEach((el) => {
-    if (!vis(el)) return;
+    if (el.type === 'hidden' || !vis(el)) return;
     const id = el.id;
     let lbl = '';
     if (id) { const l = document.querySelector('label[for="' + id + '"]'); if (l) lbl = l.textContent.trim(); }
@@ -227,10 +520,29 @@ function axAudit() {
     const nm = (el.getAttribute('aria-label') || '').trim() || lbl || (el.getAttribute('title') || '').trim();
     if (!nm) issues.push('unlabelled field: ' + (id || el.name || el.type));
   });
-  document.querySelectorAll('button').forEach((el) => { if (vis(el) && !accName(el)) issues.push('unnamed button: ' + (el.id || el.className || '?').toString().slice(0, 40)); });
-  document.querySelectorAll('a[href]').forEach((el) => { if (vis(el) && !accName(el)) issues.push('unnamed link: ' + (el.getAttribute('href') || '').slice(0, 40)); });
+  document.querySelectorAll('button').forEach((el) => {
+    if (!vis(el)) return;
+    if (!accName(el)) issues.push('unnamed button: ' + (el.id || el.className || '?').toString().slice(0, 40));
+    const explicit = ((el.getAttribute('aria-label') || '').trim() || (el.getAttribute('aria-labelledby') || '').trim() || (el.getAttribute('title') || '').trim());
+    if (!(el.textContent || '').trim() && !explicit) issues.push('icon-only button lacks a text label: ' + tag(el));
+  });
+  document.querySelectorAll('a[href]').forEach((el) => {
+    if (!vis(el)) return;
+    if (!accName(el)) issues.push('unnamed link: ' + (el.getAttribute('href') || '').slice(0, 40));
+    const explicit = ((el.getAttribute('aria-label') || '').trim() || (el.getAttribute('aria-labelledby') || '').trim() || (el.getAttribute('title') || '').trim());
+    if (!(el.textContent || '').trim() && !explicit && !el.querySelector('img[alt]:not([alt=""])')) issues.push('icon-only link lacks a text label: ' + tag(el));
+  });
   document.querySelectorAll('img').forEach((el) => { if (!el.hasAttribute('alt')) issues.push('img without alt: ' + String(el.getAttribute('src') || '').slice(-32)); });
-  const hs = Array.from(document.querySelectorAll('#view h1, #view h2, #view h3, #view h4, #view h5, #view h6')).filter(vis).map((h) => ({ lvl: +h.tagName[1], t: h.textContent.trim().slice(0, 36) }));
+  let badSvg = 0;
+  document.querySelectorAll('svg').forEach((el) => {
+    if (el.closest('.sprite')) return;
+    const hid = el.getAttribute('aria-hidden') === 'true';
+    const named = el.getAttribute('role') === 'img' && ((el.getAttribute('aria-label') || '').trim() || el.querySelector('title'));
+    if (!hid && !named) badSvg += 1;
+  });
+  if (badSvg) issues.push('svg without aria-hidden or accessible name: ' + badSvg);
+  const hroot = landing ? (document.querySelector('main') || document.body) : (document.getElementById('view') || document.body);
+  const hs = Array.from(hroot.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter(vis).map((h) => ({ lvl: +h.tagName[1], t: h.textContent.trim().slice(0, 36) }));
   if (!hs.length) issues.push('no headings');
   else {
     if (hs[0].lvl !== 1) issues.push('first heading is h' + hs[0].lvl);
@@ -240,6 +552,27 @@ function axAudit() {
       if (hs[i].lvl > hs[i - 1].lvl + 1) issues.push('heading jump h' + hs[i - 1].lvl + ' to h' + hs[i].lvl + ' at "' + hs[i].t + '"');
     }
   }
+  const liveEls = Array.from(document.querySelectorAll('[aria-live], [role="status"], [role="log"], [role="alert"]')).filter((el) => !el.closest('.sprite'));
+  if (landing) {
+    const badLive = liveEls.filter((el) => !(el.classList && el.classList.contains('copy-btn-text'))).map(tag);
+    if (badLive.length) issues.push('unexpected live region: ' + badLive.join(','));
+    if (liveEls.length > 2) issues.push('too many live regions: ' + liveEls.length);
+  } else {
+    const allowedLive = new Set(['toast', 'chat-scroll', 'route-announcer']);
+    const badLive = liveEls.filter((el) => !allowedLive.has(el.id)).map(tag);
+    if (badLive.length) issues.push('unexpected live region: ' + badLive.join(','));
+    const view = document.getElementById('view');
+    if (view && (view.hasAttribute('aria-live') || view.getAttribute('role') === 'status')) issues.push('#view must not be a live region');
+    const ann = document.getElementById('route-announcer');
+    if (!ann) issues.push('missing #route-announcer');
+    else if (ann.getAttribute('role') !== 'status' || ann.getAttribute('aria-live') !== 'polite' || ann.getAttribute('aria-atomic') !== 'true') issues.push('route announcer needs role=status, aria-live=polite, aria-atomic=true');
+  }
+  const genericLabels = [];
+  document.querySelectorAll('div[aria-label], span[aria-label], p[aria-label], pre[aria-label]').forEach((el) => {
+    if (!vis(el)) return;
+    if (!(el.getAttribute('role') || '').trim()) genericLabels.push(tag(el));
+  });
+  if (genericLabels.length) issues.push('aria-label on generic element without a role: ' + genericLabels.join(','));
   return issues;
 }
 
@@ -250,7 +583,38 @@ function activeInfo() {
   if (!u.map.has(el)) u.map.set(el, ++u.n);
   const cs = getComputedStyle(el);
   const r = el.getBoundingClientRect();
-  let ring = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
+  const parse = (s) => { const m = String(s || '').match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(parseFloat); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+  const bgOf = (start) => { let n = start; while (n && n.nodeType === 1) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.85) return c; n = n.parentElement; } return { r: 9, g: 12, b: 10, a: 1 }; };
+  let opacity = 1;
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) opacity *= parseFloat(getComputedStyle(n).opacity || '1');
+  opacity = Math.round(opacity * 100) / 100;
+  const outlineWidth = parseFloat(cs.outlineWidth) || 0;
+  const hasOutline = cs.outlineStyle !== 'none' && outlineWidth > 0;
+  let ring = hasOutline || (cs.boxShadow && cs.boxShadow !== 'none');
+  let ringRatio = null;
+  let clip = '';
+  if (hasOutline) {
+    const oc = parse(cs.outlineColor);
+    const off = parseFloat(cs.outlineOffset) || 0;
+    const backdrop = off < 0 ? bgOf(el) : bgOf(el.parentElement || el);
+    if (oc) ringRatio = Math.round(ratio(oc, backdrop) * 100) / 100;
+    const outward = Math.max(0, outlineWidth + off);
+    if (outward > 0) {
+      const box = { l: r.left - outward, t: r.top - outward, rr: r.right + outward, b: r.bottom + outward };
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const pcs = getComputedStyle(p);
+        if (pcs.overflowX !== 'visible' || pcs.overflowY !== 'visible') {
+          const pr = p.getBoundingClientRect();
+          if (box.l < pr.left - 0.5 || box.rr > pr.right + 0.5 || box.t < pr.top - 0.5 || box.b > pr.bottom + 0.5) {
+            clip = (p.id ? '#' + p.id : p.tagName.toLowerCase() + '.' + String(p.className || '').trim().split(/\s+/).slice(0, 2).join('.')) + '[' + pcs.overflowX + '/' + pcs.overflowY + ']';
+            break;
+          }
+        }
+      }
+    }
+  }
   if (!ring) {
     let p = el.parentElement, steps = 0;
     while (p && steps < 3) { const pcs = getComputedStyle(p); if (pcs.boxShadow && pcs.boxShadow !== 'none') { ring = true; break; } p = p.parentElement; steps++; }
@@ -261,36 +625,57 @@ function activeInfo() {
     uid: u.map.get(el),
     skip: !!skip,
     key: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (cls ? '.' + cls : '') + ' "' + (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 26).replace(/\s+/g, ' ') + '"',
-    ring: !!ring,
+    ring: !!ring, outline: hasOutline, outlineWidth, ringRatio, clip, opacity,
     visible: r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
   };
 }
 
-/* Tab through every stop on the page until focus starts a new cycle.
+/* Tab through every tabbable stop on the page until focus starts a new cycle.
    Elements are tracked by object identity (WeakMap id), not by their text,
-   so 157 cards with the same first words each count as a separate stop. */
+   so 157 cards with the same first words each count as a separate stop.
+   Candidates are counted first so skipped or trapped controls are caught. */
 async function tabAudit(page) {
-  await page.evaluate(() => { window.__tabUid = { n: 0, map: new WeakMap() }; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.scrollTo(0, 0); });
+  await page.evaluate(() => {
+    const u = window.__tabUid = { n: 0, map: new WeakMap() };
+    let expected = 0;
+    document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]').forEach((el) => {
+      if (el.disabled || el.tabIndex < 0) return;
+      if (el.getAttribute('aria-hidden') === 'true') return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return;
+      u.map.set(el, ++u.n);
+      expected += 1;
+    });
+    window.__tabExpected = expected;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const b = document.body;
+    b.setAttribute('tabindex', '-1');
+    b.focus({ preventScroll: true });
+    b.removeAttribute('tabindex');
+    window.scrollTo(0, 0);
+  });
+  const expected = await page.evaluate(() => window.__tabExpected || 0);
   const problems = [];
   const seen = new Set();
-  let stops = 0;
-  let lastUid = 0;
-  let sameCount = 0;
   for (let i = 0; i < 2500; i++) {
     await page.keyboard.press('Tab');
     let info = await page.evaluate(activeInfo);
     if (info && info.skip) { await page.waitForTimeout(220); info = await page.evaluate(activeInfo); }
     if (!info) break;
-    stops += 1;
-    if (info.uid === lastUid) sameCount += 1; else sameCount = 0;
-    lastUid = info.uid;
-    if (sameCount >= 4) break;
-    if (seen.has(info.uid)) { if (stops > 6) break; }
+    if (seen.has(info.uid)) break;
     seen.add(info.uid);
-    if (!info.ring) problems.push('no visible focus ring: ' + info.key);
+    if (!info.ring || !info.outline || info.outlineWidth < 1.5) problems.push('no clear focus ring: ' + info.key);
+    else {
+      if (info.ringRatio !== null && info.ringRatio < 3) problems.push('focus ring contrast ' + info.ringRatio + ':1: ' + info.key);
+      if (info.clip) problems.push('focus ring clipped by ' + info.clip + ': ' + info.key);
+    }
     if (!info.visible) problems.push('focus goes off-screen: ' + info.key);
+    if (info.opacity <= 0.05) problems.push('focus target is hidden (opacity ' + info.opacity + '): ' + info.key);
   }
-  return { stops, problems: problems.slice(0, 4), problemCount: problems.length };
+  const stops = seen.size;
+  return { stops, expected, problems: problems.slice(0, 5), problemCount: problems.length };
 }
 
 async function keyboardSection(browser, engineName) {
@@ -300,9 +685,13 @@ async function keyboardSection(browser, engineName) {
   for (const route of ROUTES) {
     await openRoute(page, route);
     const ax = await page.evaluate(axAudit);
-    check('a11y ' + route.hash + ': labels, names, alt and heading order', ax.length === 0, ax.slice(0, 4).join(' | '));
+    check('a11y ' + route.hash + ': labels, names, alt, svg, live regions and heading order', ax.length === 0, ax.slice(0, 4).join(' | '));
+    const contrast = await page.evaluate(contrastAudit);
+    check('contrast ' + route.hash + ': text and placeholders meet WCAG AA', contrast.count === 0, contrast.bad.slice(0, 3).join(' | '));
+    const edge = await page.evaluate(edgeAudit);
+    check('ui-edge ' + route.hash + ': control edges and active markers meet 3:1 (' + edge.checked + ' checked)', edge.badCount === 0, edge.bad.slice(0, 4).join(' | '));
     const tab = await tabAudit(page);
-    check('a11y ' + route.hash + ': tab stops have a visible focus ring and stay on-screen (' + tab.stops + ' stops)', tab.problemCount === 0, tab.problems.join(' | '));
+    check('a11y ' + route.hash + ': every tab stop is reached with a clear focus ring (' + tab.stops + '/' + tab.expected + ' stops)', tab.problemCount === 0 && tab.stops === tab.expected && tab.expected > 0, tab.problems.join(' | ') + ' reached=' + tab.stops + ' candidates=' + tab.expected);
   }
 
   /* Skip link - fresh page so the focus starts from the top of the document */
@@ -388,6 +777,297 @@ async function keyboardSection(browser, engineName) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
   check('Map: Clear resets the measure tool from the keyboard', !(await page.evaluate(() => document.getElementById('measure-out').classList.contains('show'))));
+
+  /* Leaflet popup close: Space closes it without changing the route */
+  await page.fill('#city-input', 'Nairobi');
+  await page.waitForSelector('.city-result');
+  await page.focus('.city-result');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.leaflet-popup-close-button');
+  await page.waitForTimeout(700);
+  const popupBtn = await page.evaluate(() => { const b = document.querySelector('.leaflet-popup-close-button'); if (!b) return null; const r = b.getBoundingClientRect(); return { role: b.getAttribute('role'), label: b.getAttribute('aria-label'), w: Math.round(r.width), h: Math.round(r.height) }; });
+  await page.focus('.leaflet-popup-close-button');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(250);
+  const popupGone = await page.evaluate(() => ({ popup: !!document.querySelector('.leaflet-popup'), hash: location.hash }));
+  check('Map: popup close button closes with Space and keeps the route', !!popupBtn && popupBtn.role === 'button' && popupBtn.label === 'Close popup' && popupBtn.w >= 20 && popupBtn.h >= 20 && !popupGone.popup && popupGone.hash === '#/maps', JSON.stringify({ popupBtn, popupGone }));
+
+  /* Danger button hover contrast */
+  await openRoute(page, ROUTES[0]);
+  await page.hover('.btn-danger');
+  await page.waitForTimeout(120);
+  const danger = await page.evaluate(() => {
+    const el = document.querySelector('.btn-danger');
+    const cs = getComputedStyle(el);
+    const parse = (s) => { const m = String(s || '').match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(parseFloat); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const stops = (cs.backgroundImage.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(Boolean);
+    const fg = parse(cs.color);
+    const bm = String(cs.filter || '').match(/brightness\(([\d.]+)\)/);
+    const k = bm ? parseFloat(bm[1]) : 1;
+    let worst = 999;
+    stops.forEach((st) => { const c = { r: Math.min(255, st.r * k), g: Math.min(255, st.g * k), b: Math.min(255, st.b * k) }; const rr = ratio(fg, c); if (rr < worst) worst = rr; });
+    return { ratio: Math.round(worst * 100) / 100, filter: cs.filter, stops: stops.length, bg: cs.backgroundImage, fg: cs.color };
+  });
+  check('contrast: danger button hover meets 4.5:1', danger.stops >= 2 && danger.ratio >= 4.5, JSON.stringify(danger));
+
+  /* Hover-only content */
+  await openRoute(page, ROUTES.find((r) => r.hash === '#/wiki/choking'));
+  const hv = await page.evaluate(hoverScan);
+  check('hover: no app content or control depends on hover alone', hv.length === 0, hv.slice(0, 3).join(' | '));
+
+  /* Dynamic assistant answer: contrast, edge, focus ring and Enter on its action link */
+  await openRoute(page, ROUTES.find((r) => r.hash === '#/assistant'));
+  await page.focus('#chat-input');
+  await page.keyboard.type('my friend is not breathing');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.ai-proto .btn-danger', { timeout: 8000 });
+  await page.waitForTimeout(180);
+  const chatContrast = await page.evaluate(contrastAudit);
+  check('contrast assistant answer: text and placeholders meet WCAG AA', chatContrast.count === 0, chatContrast.bad.slice(0, 3).join(' | '));
+  const chatEdge = await page.evaluate(edgeAudit);
+  check('ui-edge assistant answer: control edges meet 3:1 (' + chatEdge.checked + ' checked)', chatEdge.badCount === 0, chatEdge.bad.slice(0, 3).join(' | '));
+  await page.focus('.ai-proto .btn-danger');
+  const dynInfo = await page.evaluate(activeInfo);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.steps .step', { timeout: 8000 });
+  await page.waitForTimeout(200);
+  const dynNav = await page.evaluate(() => ({ hash: location.hash, active: document.activeElement && document.activeElement.id }));
+  check('keyboard: assistant answer link has a clear ring and opens its guide with Enter', !!dynInfo && dynInfo.ring && dynInfo.outline && dynInfo.ringRatio >= 3 && !dynInfo.clip && dynNav.hash === '#/emergency/cpr-adult' && dynNav.active === 'main', JSON.stringify({ ring: dynInfo && dynInfo.ringRatio, clip: dynInfo && dynInfo.clip, ...dynNav }));
+
+  /* Route change from the keyboard: card action, focus and announcement */
+  await openRoute(page, ROUTES[0]);
+  await page.focus('.module-card');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.protocol-card', { timeout: 8000 });
+  await page.waitForTimeout(220);
+  const nav = await page.evaluate(() => ({ hash: location.hash, active: document.activeElement && document.activeElement.id, ann: document.getElementById('route-announcer').textContent.trim(), viewLive: document.getElementById('view').getAttribute('aria-live') }));
+  check('keyboard route: Enter on a card opens the guide and moves focus to main', nav.hash === '#/emergency' && nav.active === 'main', JSON.stringify(nav));
+  check('screen reader: route change is announced in one status region', /Emergency Guides/.test(nav.ann) && nav.active === 'main' && nav.viewLive === null, JSON.stringify(nav));
+  await page.goto(BASE + '#/emergency/no-such-guide', { waitUntil: 'load' });
+  await page.waitForSelector('.empty-state', { timeout: 8000 });
+  await page.waitForTimeout(180);
+  const nf = await page.evaluate(() => ({ ann: document.getElementById('route-announcer').textContent.trim(), active: document.activeElement && document.activeElement.id }));
+  check('screen reader: a missing guide error is announced', /not found/i.test(nf.ann), JSON.stringify(nf));
+
+  /* Radio tabs and food chips from the keyboard */
+  await openRoute(page, ROUTES.find((r) => r.hash === '#/radio'));
+  await page.focus('.tab[href="#/radio/morse"]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#morse-out', { timeout: 8000 });
+  await page.waitForTimeout(180);
+  const tabnav = await page.evaluate(() => { const a = document.querySelector('.tab.is-active'); return { hash: location.hash, current: a ? a.getAttribute('aria-current') : '', active: document.activeElement && document.activeElement.id }; });
+  check('keyboard: radio tab activates with Enter and marks the current page', tabnav.hash === '#/radio/morse' && tabnav.current === 'page' && tabnav.active === 'main', JSON.stringify(tabnav));
+  await openRoute(page, ROUTES.find((r) => r.hash === '#/food'));
+  await page.focus('.chip[data-cat]:not(.is-active)');
+  const chosen = await page.evaluate(() => (document.activeElement ? document.activeElement.getAttribute('data-cat') : ''));
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(220);
+  const fchip = await page.evaluate(() => { const a = document.querySelector('.chip.is-active'); return { cat: a ? a.getAttribute('data-cat') : '', focused: a === document.activeElement, cards: document.querySelectorAll('.food-card').length, hash: location.hash }; });
+  check('keyboard: filter chip activates with Space and keeps focus', chosen !== '' && fchip.cat === chosen && fchip.focused && fchip.cards > 0 && fchip.hash === '#/food', JSON.stringify({ chosen, ...fchip }));
+
+  /* Mobile menu: Enter/Space open, focus moves in, Tab is not trapped, Escape closes and restores focus */
+  const mctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mp = await mctx.newPage();
+  await mp.goto(BASE + '#/', { waitUntil: 'load' });
+  await mp.waitForSelector('.home');
+  await mp.waitForTimeout(350);
+  await mp.focus('#menu-btn');
+  await mp.keyboard.press('Enter');
+  await mp.waitForTimeout(300);
+  const m1 = await mp.evaluate(() => ({ open: document.getElementById('sidebar').classList.contains('open'), expanded: document.getElementById('menu-btn').getAttribute('aria-expanded'), label: document.getElementById('menu-btn').getAttribute('aria-label'), inSidebar: !!(document.activeElement && document.activeElement.closest('#sidebar')), active: document.activeElement ? (document.activeElement.className || document.activeElement.id) : '' }));
+  check('mobile menu: Enter opens it, labels the button Close menu and moves focus inside', m1.open && m1.expanded === 'true' && m1.label === 'Close menu' && m1.inSidebar, JSON.stringify(m1));
+  await mp.keyboard.press('Tab');
+  await mp.waitForTimeout(80);
+  const m2 = await mp.evaluate(() => ({ inSidebar: !!(document.activeElement && document.activeElement.closest('#sidebar')), active: document.activeElement ? (document.activeElement.className || document.activeElement.id) : '' }));
+  check('mobile menu: Tab moves to the next menu link', m2.inSidebar && m2.active !== m1.active, JSON.stringify(m2));
+  await mp.evaluate(() => { const links = Array.from(document.querySelectorAll('#sidebar a[href]')); if (links.length) links[links.length - 1].focus(); });
+  await mp.keyboard.press('Tab');
+  await mp.waitForTimeout(80);
+  const mout = await mp.evaluate(() => ({ inSidebar: !!(document.activeElement && document.activeElement.closest('#sidebar')), tag: document.activeElement ? document.activeElement.tagName : '', id: document.activeElement ? document.activeElement.id : '', open: document.getElementById('sidebar').classList.contains('open') }));
+  check('mobile menu: Tab from the last menu link leaves the menu (no focus trap)', !mout.inSidebar && mout.tag !== 'BODY' && mout.id === 'menu-btn' && mout.open, JSON.stringify(mout));
+  await mp.keyboard.press('Tab');
+  await mp.waitForTimeout(300);
+  const mout2 = await mp.evaluate(() => {
+    const el = document.activeElement;
+    const r = el.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - 2, Math.max(2, r.left + r.width / 2));
+    const y = Math.min(window.innerHeight - 2, Math.max(2, r.top + r.height / 2));
+    const top = document.elementFromPoint(x, y);
+    return {
+      inSidebar: !!(el && el.closest('#sidebar')), tag: el ? el.tagName : '', id: el ? el.id : '',
+      open: document.getElementById('sidebar').classList.contains('open'),
+      expanded: document.getElementById('menu-btn').getAttribute('aria-expanded'), label: document.getElementById('menu-btn').getAttribute('aria-label'),
+      covered: !(top && (top === el || el.contains(top) || top.contains(el))), coveredBy: top ? (top.id || top.tagName.toLowerCase() + '.' + String(top.className || '').split(/\s+/)[0]) : ''
+    };
+  });
+  check('mobile menu: second Tab closes the open drawer and leaves focus unobscured', !mout2.open && mout2.expanded === 'false' && mout2.label === 'Open menu' && !mout2.inSidebar && mout2.tag !== 'BODY' && !mout2.covered, JSON.stringify(mout2));
+  await mp.focus('#menu-btn');
+  await mp.keyboard.press('Enter');
+  await mp.waitForTimeout(300);
+  await mp.keyboard.press('Escape');
+  await mp.waitForTimeout(300);
+  const m3 = await mp.evaluate(() => ({ open: document.getElementById('sidebar').classList.contains('open'), expanded: document.getElementById('menu-btn').getAttribute('aria-expanded'), label: document.getElementById('menu-btn').getAttribute('aria-label'), active: document.activeElement && document.activeElement.id }));
+  check('mobile menu: Escape closes it and returns focus to the menu button', !m3.open && m3.expanded === 'false' && m3.label === 'Open menu' && m3.active === 'menu-btn', JSON.stringify(m3));
+  await mp.focus('#menu-btn');
+  await mp.keyboard.press('Space');
+  await mp.waitForTimeout(300);
+  const m4 = await mp.evaluate(() => ({ open: document.getElementById('sidebar').classList.contains('open'), expanded: document.getElementById('menu-btn').getAttribute('aria-expanded'), label: document.getElementById('menu-btn').getAttribute('aria-label'), inSidebar: !!(document.activeElement && document.activeElement.closest('#sidebar')) }));
+  check('mobile menu: Space opens it and moves focus inside', m4.open && m4.expanded === 'true' && m4.label === 'Close menu' && m4.inSidebar, JSON.stringify(m4));
+  await mp.focus('#menu-btn');
+  const toggleBefore = await mp.evaluate(() => ({ open: document.getElementById('sidebar').classList.contains('open'), active: document.activeElement && document.activeElement.id }));
+  await mp.keyboard.press('Enter');
+  await mp.waitForTimeout(300);
+  const mtoggle = await mp.evaluate(() => ({ open: document.getElementById('sidebar').classList.contains('open'), expanded: document.getElementById('menu-btn').getAttribute('aria-expanded'), label: document.getElementById('menu-btn').getAttribute('aria-label'), active: document.activeElement && document.activeElement.id }));
+  check('mobile menu: the menu button closes the open drawer with Enter', toggleBefore.open && toggleBefore.active === 'menu-btn' && !mtoggle.open && mtoggle.expanded === 'false' && mtoggle.label === 'Open menu' && mtoggle.active === 'menu-btn', JSON.stringify({ toggleBefore, mtoggle }));
+  await mp.keyboard.press('Space');
+  await mp.waitForTimeout(300);
+  const sameBefore = await mp.evaluate(() => { const a = document.querySelector('#sidebar .nav-link.active'); return { href: a ? a.getAttribute('href') : '', hash: location.hash, open: document.getElementById('sidebar').classList.contains('open') }; });
+  await mp.focus('#sidebar .nav-link.active');
+  await mp.keyboard.press('Enter');
+  await mp.waitForTimeout(300);
+  const msame = await mp.evaluate(() => { const el = document.activeElement; return { open: document.getElementById('sidebar').classList.contains('open'), expanded: document.getElementById('menu-btn').getAttribute('aria-expanded'), hash: location.hash, activeId: el ? el.id : '', activeTag: el ? el.tagName : '' }; });
+  check('mobile menu: activating the current-route link closes the drawer and moves focus to main (not body)', sameBefore.open && sameBefore.href === sameBefore.hash && !msame.open && msame.expanded === 'false' && msame.hash === sameBefore.hash && msame.activeId === 'main', JSON.stringify({ sameBefore, msame }));
+  await mctx.close();
+  await ctx.close();
+}
+
+/* Section 2b: reduced motion (CSS, JS scrolling and Leaflet) */
+async function motionSection(browser) {
+  const nctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const np = await nctx.newPage();
+  await openRoute(np, ROUTES.find((r) => r.hash === '#/maps'));
+  const normalProxy = await np.evaluate(() => document.querySelectorAll('#aegis-map .leaflet-proxy').length);
+  await nctx.close();
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const bad = [];
+  for (const route of ROUTES) {
+    await openRoute(page, route);
+    const m = await page.evaluate(motionAudit);
+    if (m.badCount) bad.push(route.hash + ': ' + m.bad[0]);
+    if (m.scrollBehavior === 'smooth') bad.push(route.hash + ': smooth scroll');
+    if (m.revealHidden) bad.push(route.hash + ': hidden reveal blocks=' + m.revealHidden);
+  }
+  check('reduced motion: animations and transitions stop on all routes', bad.length === 0, bad.slice(0, 4).join(' | '));
+
+  await openRoute(page, ROUTES.find((r) => r.hash === '#/wiki/choking'));
+  await page.evaluate(() => {
+    window.__t6Scrolls = [];
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (o) { window.__t6Scrolls.push(o && o.behavior); return orig.apply(this, arguments); };
+  });
+  const tocLink = page.locator('.reader-toc a[data-sec]').nth(1);
+  if (await tocLink.count()) await tocLink.click();
+  await page.waitForTimeout(120);
+  const word = await page.evaluate(() => { const p = document.querySelector('#article-body p'); const m = (p ? p.textContent : '').match(/[A-Za-z]{5,}/); return m ? m[0] : 'water'; });
+  await page.click('#wiki-find-btn');
+  await page.waitForTimeout(100);
+  await page.fill('#wiki-find-input', word);
+  await page.waitForTimeout(420);
+  const scrolls = await page.evaluate(() => ({ calls: window.__t6Scrolls.slice(0, 6), marks: document.querySelectorAll('#article-body mark').length }));
+  check('reduced motion: article contents and find scroll without smooth motion', scrolls.calls.length >= 2 && scrolls.marks > 0 && scrolls.calls.every((b) => b === 'auto'), JSON.stringify(scrolls));
+
+  await openRoute(page, ROUTES.find((r) => r.hash === '#/maps'));
+  /* Leaflet's SVG renderer and popup always carry the styling class
+     leaflet-zoom-animated. Real zoom animation is present only when the
+     proxy/tile containers exist or when flyTo runs. */
+  await page.evaluate(() => { window.__t6Fly = 0; const orig = L.Map.prototype.flyTo; L.Map.prototype.flyTo = function () { window.__t6Fly += 1; return orig.apply(this, arguments); }; });
+  await page.fill('#city-input', 'Nairobi');
+  await page.waitForTimeout(200);
+  await page.click('.city-result');
+  await page.waitForTimeout(150);
+  const rm = await page.evaluate(() => ({
+    animNonStatic: Array.from(document.querySelectorAll('#aegis-map .leaflet-zoom-animated')).filter((el) => el.tagName.toLowerCase() !== 'svg' && !el.classList.contains('leaflet-popup')).length,
+    proxy: document.querySelectorAll('#aegis-map .leaflet-proxy').length,
+    fly: window.__t6Fly || 0
+  }));
+  check('reduced motion: Leaflet zoom/fly animation is disabled only under reduce', normalProxy > 0 && rm.animNonStatic === 0 && rm.proxy === 0 && rm.fly === 0, JSON.stringify({ normalProxy, ...rm }));
+  await ctx.close();
+}
+
+/* Section 2c: landing page (runs only when LANDING_URL is set) */
+async function landingSection(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  try { await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(LANDING_URL).origin }); } catch (e) { /* option not supported on every engine */ }
+  const page = await ctx.newPage();
+  const perr = [];
+  page.on('pageerror', (e) => perr.push(e.message));
+  await page.goto(LANDING_URL, { waitUntil: 'load', timeout: 30000 });
+  await page.waitForTimeout(500);
+
+  const lax = await page.evaluate(axAudit, 'landing');
+  check('a11y landing: labels, names, alt, svg, live regions and heading order', lax.length === 0, lax.slice(0, 4).join(' | '));
+  const tab = await tabAudit(page);
+  check('a11y landing: every tab stop is reached with a clear focus ring (' + tab.stops + '/' + tab.expected + ' stops)', tab.problemCount === 0 && tab.stops === tab.expected && tab.expected > 0, tab.problems.join(' | ') + ' reached=' + tab.stops + ' candidates=' + tab.expected);
+  const contrast = await page.evaluate(contrastAudit);
+  check('contrast landing: text and placeholders meet WCAG AA', contrast.count === 0, contrast.bad.slice(0, 3).join(' | '));
+  const edge = await page.evaluate(edgeAudit);
+  check('ui-edge landing: control edges and active markers meet 3:1 (' + edge.checked + ' checked)', edge.badCount === 0, edge.bad.slice(0, 4).join(' | '));
+  const hv = await page.evaluate(hoverScan);
+  check('hover landing: no content or control depends on hover alone', hv.length === 0, hv.slice(0, 3).join(' | '));
+  const mo = await page.evaluate(motionAudit);
+  check('reduced motion landing: animations and transitions stop and all reveal content is visible', mo.badCount === 0 && mo.revealHidden === 0 && mo.scrollBehavior === 'auto', JSON.stringify(mo));
+
+  /* Normal motion: Tab must reach reveal content immediately, with no invisible
+     or off-screen focus target while sections animate in. */
+  const nctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const np = await nctx.newPage();
+  const nerr = [];
+  np.on('pageerror', (e) => nerr.push(e.message));
+  await np.goto(LANDING_URL, { waitUntil: 'load', timeout: 30000 });
+  await np.waitForTimeout(400);
+  const ntab = await tabAudit(np);
+  check('a11y landing (normal motion): every tab stop is reached with a visible focus ring (' + ntab.stops + '/' + ntab.expected + ' stops)', ntab.problemCount === 0 && ntab.stops === ntab.expected && ntab.expected === tab.expected && ntab.expected > 0, ntab.problems.join(' | ') + ' reached=' + ntab.stops + ' candidates=' + ntab.expected + ' reducedCandidates=' + tab.expected);
+  nerr.forEach((e) => perr.push(e));
+  await nctx.close();
+
+  const sp = await ctx.newPage();
+  await sp.goto(LANDING_URL, { waitUntil: 'load', timeout: 30000 });
+  await sp.waitForTimeout(350);
+  await sp.keyboard.press('Tab');
+  await sp.waitForTimeout(180);
+  const skip1 = await sp.evaluate(() => { const el = document.activeElement; const r = el.getBoundingClientRect(); return { cls: String(el.className || ''), top: Math.round(r.top), left: Math.round(r.left), text: (el.textContent || '').trim() }; });
+  await sp.keyboard.press('Enter');
+  await sp.waitForTimeout(200);
+  const skip2 = await sp.evaluate(() => ({ id: document.activeElement.id, tag: document.activeElement.tagName, hash: location.hash }));
+  await sp.keyboard.press('Tab');
+  const skip3 = await sp.evaluate(() => ({ tag: document.activeElement.tagName, cls: String(document.activeElement.className || ''), insideMain: !!document.activeElement.closest('main') }));
+  check('skip link landing: Enter moves focus to main and the next Tab reaches page content', skip1.cls.includes('skip-link') && skip1.top >= 0 && skip1.left >= 0 && skip2.id === 'main' && skip2.hash === '#main' && skip3.insideMain && skip3.tag !== 'BODY', JSON.stringify({ skip1, skip2, skip3 }));
+  await sp.close();
+
+  await page.locator('.copy-btn').first().focus();
+  const copy1Before = await page.evaluate(() => document.querySelector('.copy-btn .copy-btn-text').textContent.trim());
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(350);
+  const copy1 = await page.evaluate(() => { const b = document.querySelector('.copy-btn'); const s = b.querySelector('.copy-btn-text'); return { text: s.textContent.trim(), live: s.getAttribute('aria-live'), label: b.getAttribute('aria-label') }; });
+  await page.locator('.copy-btn').nth(1).focus();
+  const copy2Before = await page.evaluate(() => document.querySelectorAll('.copy-btn .copy-btn-text')[1].textContent.trim());
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(350);
+  const copy2 = await page.evaluate(() => { const b = document.querySelectorAll('.copy-btn')[1]; const s = b.querySelector('.copy-btn-text'); return { text: s.textContent.trim(), live: s.getAttribute('aria-live'), label: b.getAttribute('aria-label') }; });
+  const copyOk = copy1Before === 'Copy' && copy2Before === 'Copy' && ['Copied', 'Select text'].includes(copy1.text) && ['Copied', 'Select text'].includes(copy2.text) && copy1.live === 'polite' && copy2.live === 'polite' && !!copy1.label && !!copy2.label;
+  check('keyboard landing: copy buttons activate with Enter and Space and announce the result', copyOk, JSON.stringify({ copy1Before, copy1, copy2Before, copy2 }));
+
+  const navLink = page.locator('header nav a[href^="#"]').first();
+  const navHref = await navLink.getAttribute('href');
+  await navLink.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  const navAfter = await page.evaluate(() => ({ hash: location.hash, tag: document.activeElement.tagName, id: document.activeElement.id }));
+  check('keyboard landing: nav link activates with Enter', !!navHref && navAfter.hash === navHref, JSON.stringify({ navHref, ...navAfter }));
+
+  const zctx = await browser.newContext({ viewport: { width: 640, height: 450 }, reducedMotion: 'reduce' });
+  const zp = await zctx.newPage();
+  await zp.goto(LANDING_URL, { waitUntil: 'load', timeout: 30000 });
+  await zp.waitForTimeout(400);
+  const z = await zp.evaluate(landingZoomAudit);
+  check('zoom-200 landing: no overflow, clipped content or off-screen controls; folder tree stays focusable', z.overflow <= 1 && z.clippedCount === 0 && z.offCount === 0 && z.navOff === 0 && z.navLinks > 0 && !!z.treeInfo && z.treeInfo.role === 'region' && z.treeInfo.tabindex === '0', JSON.stringify(z));
+  await zctx.close();
+
+  check('landing: no page errors', perr.length === 0, perr.slice(0, 2).join(' || '));
   await ctx.close();
 }
 
@@ -785,6 +1465,9 @@ async function runEngine(engineName) {
   const browser = await playwright[engineName].launch();
   await viewportSection(browser);
   await keyboardSection(browser, engineName);
+  await motionSection(browser);
+  if (LANDING_URL) await landingSection(browser);
+  else { skipped += 1; console.log('SKIP landing checks: set LANDING_URL=http://127.0.0.1:3012/'); }
   await printSection(browser, engineName);
   await dataSection(browser);
   await helperSection(browser);

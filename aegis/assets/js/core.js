@@ -37,6 +37,8 @@
   };
 
   /* ---------- misc ---------- */
+  AEGIS.prefersReducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  AEGIS.scrollBehavior = () => (AEGIS.prefersReducedMotion() ? 'auto' : 'smooth');
   AEGIS.debounce = (fn, ms) => {
     let t;
     return function () { clearTimeout(t); const args = arguments; t = setTimeout(() => fn.apply(null, args), ms || 150); };
